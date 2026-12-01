@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════
-//  OSWTools — Functions/SubTree/SubTreeEngine.cs           Sub Tree v1.0.2
+//  OSWTools — Functions/SubTree/SubTreeEngine.cs           Sub Tree v1.0.3
 //
 //  The Subscriber Christmas Tree "engine". Every rule lives in the DLL;
 //  the Streamer.bot side is a set of one-line calls, and the HTML
@@ -56,8 +56,8 @@ namespace OSWTools.Functions.SubTree
     {
         // ── Identity ──────────────────────────────────────────────────
         public const string ToolName      = "Sub Tree";
-        public const string ToolVersion   = "1.0.2";
-        public const string MinDllVersion = "1.2.0";
+        public const string ToolVersion   = "1.0.3";
+        public const string MinDllVersion = "1.2.2";
         internal const string IntegrationCode = "TREE";
 
         // ── Streamer.bot names (for the setup guide and log messages) ─

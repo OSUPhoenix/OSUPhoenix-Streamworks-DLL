@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════
-//  OSWTools — Functions/SubTree/SubTreeEvents.cs           Sub Tree v1.0.0
+//  OSWTools — Functions/SubTree/SubTreeEvents.cs           Sub Tree v1.0.3
 //
 //  Turns ONE Streamer.bot sub event into the list of people it was
 //  about. A gift sub, for example, is about two people: the gifter and
@@ -14,6 +14,8 @@
 //    Twitch   TwitchSub, TwitchReSub          → user
 //             TwitchGiftSub                    → user (gifter) + recipientUser/UserName/Id
 //             TwitchGiftBomb                   → user (gifter) + gift.recipientUser#/UserName#/Id#
+//                                                (the ONLY source of bomb recipients: Streamer.bot
+//                                                 runs no actions for a bomb's individual gift subs)
 //    Kick     KickSubscription, KickResubscription → user
 //             KickGiftSubscription             → user (gifter) + recipient.userName/userLogin/userId/profilePicture
 //             KickMassGiftSubscription         → user (gifter) + recipient.#.* (count)
@@ -85,18 +87,28 @@ namespace OSWTools.Functions.SubTree
 
                 case "TwitchGiftBomb":
                 {
-                    int gifts = Int("gifts");
-                    if (!IsAnonymous()) AddUser(list, "twitch", SubTreeKind.Gifter, gifts);
-                    // Each recipient also arrives as its own TwitchGiftSub event.
-                    // Reading them here too is harmless (the roster merges
-                    // duplicates) and covers setups where Gift Sub isn't a trigger.
-                    for (int i = 0; i < Math.Min(Math.Max(gifts, 1), MaxIndexed); i++)
+                    // CHANGED (1.0.3): Streamer.bot does NOT run actions for the
+                    // individual gift subs inside a bomb (confirmed in a live log:
+                    // 7-gift bomb, zero Gift Sub actions ran). So this event is the
+                    // ONLY place bomb recipients come from. Read every
+                    // gift.recipientUserName0, 1, 2... until one is missing, instead
+                    // of trusting the "gifts" count (if that arg were ever missing,
+                    // the old loop read just the first recipient).
+                    int found = 0;
+                    var recipients = new List<SubTreeCandidate>();
+                    for (int i = 0; i < MaxIndexed; i++)
                     {
                         string login = Str("gift.recipientUserName" + i);
-                        if (login.Length == 0) break;
-                        AddTwitch(list, Str("gift.recipientId" + i), login, Str("gift.recipientUser" + i),
-                                  SubTreeKind.GiftRecipient);
+                        string id    = Str("gift.recipientId" + i);
+                        if (login.Length == 0 && id.Length == 0) break;
+                        AddTwitch(recipients, id, login, Str("gift.recipientUser" + i), SubTreeKind.GiftRecipient);
+                        found++;
                     }
+
+                    // Gifter first (so they're spotlit first), credited with the full count.
+                    int gifts = Math.Max(Int("gifts"), found);
+                    if (!IsAnonymous()) AddUser(list, "twitch", SubTreeKind.Gifter, gifts);
+                    list.AddRange(recipients);
                     break;
                 }
 

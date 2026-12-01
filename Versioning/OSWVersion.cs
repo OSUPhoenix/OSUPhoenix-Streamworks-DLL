@@ -33,7 +33,7 @@ namespace OSWTools.Versioning
         /// master product registry sheet — otherwise the master update checker
         /// will tell users their DLL is out of date when it isn't.
         /// </summary>
-        public const string Current     = "1.2.1";  
+        public const string Current     = "1.2.2";  
 
         // ─────────────────────────────────────────────────────────────────────
         // GITHUB SELF-UPDATE COORDINATES (used by UpdateChecker.cs)
