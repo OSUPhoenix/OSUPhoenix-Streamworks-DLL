@@ -51,6 +51,10 @@ Desktop.ini
 # ── Personal Use with Private Data───────────────────────────────────────────────────────────────────
 Personal References/
 
+## ── Hidden Streamer.bot creations───────────────────────────────────────────────────────────────────
+Functions/
+Panels/
+
 # ── OMS credential files ─────────────────────────────────────────────────────
 # OmsCredentials.cs contains the real Google OAuth Client ID, Client Secret,
 # and DPAPI entropy bytes. NEVER commit this file.
