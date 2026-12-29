@@ -46,6 +46,22 @@
 //   OSW_Bridge_Qualifier  string no      Free-form filter; per-category meaning
 //   OSW_Bridge_Amount     int    no      triggerAmount; default 1 if 0 or missing
 //
+// ★ 2026-12-15 — THE PAYLOAD NOW TRAVELS WITH THE EVENT (lost-event fix)
+//   Before: the payload lived ONLY in the OSW_Bridge_* globals, which are one
+//   shared "mailbox". SAS's action runs on a queue, so when two events fired
+//   before SAS got to the first one (e.g. two first-time chatters a second
+//   apart at the start of a stream), the second overwrote the mailbox. SAS
+//   then read the SECOND payload twice and the first was lost. Seen live on
+//   2026-12-15: one viewer's streak (and their "top") never reached SAS, and
+//   the next viewer's was counted twice.
+//   Now: the same fields are also set as ARGUMENTS of this action
+//   (CPH.SetArgument) and TriggerEvent passes them along (useArgs: true).
+//   Arguments are copied into each triggered run, so every event carries its
+//   own payload, however long it waits in the queue. SAS reads the args
+//   first and falls back to the globals only for senders that set globals
+//   themselves (older scripts). The globals are still written, so older SAS
+//   versions keep working exactly as before.
+//
 // FAIL-CLOSED DESIGN
 //   - Unknown sourceTool → drop event, log [Bridge] entry
 //   - Missing required field → drop event, log [Bridge] entry
@@ -181,14 +197,26 @@ namespace OSWTools
             _CPH.SetGlobalVar(BridgeArg_Qualifier,  qualifier ?? "",       false);
             _CPH.SetGlobalVar(BridgeArg_Amount,     amount,                false);
 
+            // ★ 2026-12-15: the same payload as ARGUMENTS, so it travels with
+            // this one event (see the header). The globals above stay for
+            // older SAS versions that only read those.
+            _CPH.SetArgument(BridgeArg_SourceTool, sourceTool);
+            _CPH.SetArgument(BridgeArg_Category,   category);
+            _CPH.SetArgument(BridgeArg_Platform,   platform);
+            _CPH.SetArgument(BridgeArg_User,       user);
+            _CPH.SetArgument(BridgeArg_Qualifier,  qualifier ?? "");
+            _CPH.SetArgument(BridgeArg_Amount,     amount);
+
             LogDebug($"[Bridge] Fire from '{sourceTool}': category={category}, " +
                      $"platform={platform}, user={user}, qualifier={qualifier}, amount={amount}");
 
             // Dispatch via Custom Code Event. SAS's sub-action with a matching
             // Custom Code Event trigger picks this up and runs its bound
-            // OnExternalAchievementEvent method. We pass useArgs=false because
-            // we communicate via globals (OSW_Bridge_*), not args — globals
-            // survive the SB action boundary; args are scoped per-execution.
+            // OnExternalAchievementEvent method.
+            // ★ 2026-12-15: useArgs is now TRUE, so the OSW_Bridge_* arguments
+            // set above go with this event (it used to be false, with only
+            // the shared globals, which lost events when two arrived close
+            // together).
             //
             // TriggerEvent has no return value, so we can't surface dispatch
             // failures back to the caller. If SAS isn't installed or doesn't
@@ -197,7 +225,7 @@ namespace OSWTools
             // not a runtime problem worth complicating the return signature for.
             try
             {
-                _CPH.TriggerEvent(BridgeCodeEventName, useArgs: false);
+                _CPH.TriggerEvent(BridgeCodeEventName, useArgs: true);
                 return true;
             }
             catch (Exception ex)
