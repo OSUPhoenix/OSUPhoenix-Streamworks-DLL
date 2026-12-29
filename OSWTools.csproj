@@ -92,6 +92,7 @@
     <Compile Include ="externals\**\*.cs" />
     <Compile Include="Panels\**\*.cs" />
 <Compile Include="Versioning\**\*.cs" />
+<Compile Include="Functions\**\*.cs" />
 <Compile Include="Scheduling\OmsCredentialBuilder.cs"
          Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
