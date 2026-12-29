@@ -134,5 +134,18 @@ namespace OSWTools.Versioning
         /// <summary>Sheet column: "Notes". Free-text release notes / context.</summary>
         [JsonProperty("notes")]
         public string Notes { get; set; }
+
+        /// <summary>
+        /// ★ Sheet column: "Panel Widget". The widget id this product uses with
+        /// the OSW panel library and style picker (e.g. "InfoPanel"). Filled
+        /// in = the style picker lists this product, and offers its Product
+        /// Webpage when it isn't installed. Empty = not a panel widget.
+        /// </summary>
+        [JsonProperty("panel_widget")]
+        public string PanelWidget { get; set; }
+
+        /// <summary>★ Sheet column: "Tagline". One short line the style picker shows on the product's card.</summary>
+        [JsonProperty("tagline")]
+        public string Tagline { get; set; }
     }
 }

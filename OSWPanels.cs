@@ -24,6 +24,11 @@
 //                       answer comes back as an OSW_File broadcast.
 //   op = "openPicker"   Write the picker's config and open it in the browser
 //                       (or call OpenPicker() straight from a settings button).
+//   op = "catalog"      [CATALOG] The picker asking which panel widgets exist
+//                       (the product registry sheet's "Panel Widget" column)
+//                       and which are installed (OSUP_<Code>_Installed). The
+//                       answer comes back as an OSW_Catalog broadcast; the
+//                       picker shows the missing ones with their shop page.
 //
 // WHY BROADCASTS? Running an action over the WebSocket doesn't return data,
 // so the action answers with WebsocketBroadcastJson. Overlays already listen
@@ -59,6 +64,10 @@ namespace OSWTools
         public const string StyleEvent = "OSW_Style";            // broadcast: a widget's look (saved, or asked for)
         public const string WidgetsEvent = "OSW_Widgets";        // [FILES] broadcast: answer to listWidgets
         public const string FileEvent = "OSW_File";              // broadcast: answer to getFile
+        public const string CatalogEvent = "OSW_Catalog";        // [CATALOG] broadcast: answer to catalog
+
+        // [CATALOG] Where "Get it" goes when a product's row has no Product Webpage.
+        public const string ShopUrl = "https://osuphoenix.com";
         public const string PickerFile = "osw-style-picker.html";
         public const string LookFile = "look.json";              // OSWData/<widget folder>/look.json
         public const string WidgetsFile = "widgets.json";        // [FILES] OSWData/osw-panels/widgets.json
@@ -119,8 +128,9 @@ namespace OSWTools
                     case "listwidgets": return SendWidgetList(cph, Arg(args, "requestId"));
                     case "getfile": return SendFile(cph, Arg(args, "widget"), Arg(args, "name"), Arg(args, "requestId"));
                     case "openpicker": return OpenPicker(cph, Arg(args, "widget"));
+                    case "catalog": return SendCatalog(cph, Arg(args, "requestId"));
                     default:
-                        cph.LogWarn($"[OSW Panels] Unknown op \"{op}\". Use init, save, getLook, register, listWidgets, getFile or openPicker.");
+                        cph.LogWarn($"[OSW Panels] Unknown op \"{op}\". Use init, save, getLook, register, listWidgets, getFile, openPicker or catalog.");
                         return false;
                 }
             }
@@ -449,6 +459,66 @@ namespace OSWTools
             JObject all;
             lock (Gate) all = ReadWidgets(cph);
             var o = new JObject { ["event"] = WidgetsEvent, ["widgets"] = all };
+            if (!string.IsNullOrEmpty(requestId)) o["requestId"] = requestId;
+            cph.WebsocketBroadcastJson(o.ToString(Formatting.None));
+            return true;
+        }
+
+        // =====================================================================
+        // [CATALOG] Which panel widgets exist, and which this user has
+        // =====================================================================
+        // The list comes from the product registry (the Google Sheet the DLL
+        // already reads for update checks, cached for an hour): every row with
+        // a "Panel Widget" filled in. "Installed" is the integration registry
+        // (OSUP_<Code>_Installed, written by each tool's DeclareInstalled).
+        // Nothing here is hard-coded, so a new widget shows up in every
+        // user's picker as soon as its row is added to the sheet.
+        //
+        // Answer (broadcast):
+        //   { event: "OSW_Catalog", requestId, online, shopUrl,
+        //     products: [{ code, name, widget, tagline, status, tier, url,
+        //                  installed, installedVersion, currentVersion }] }
+        // online = false when the sheet couldn't be reached (offline): the
+        // picker then simply shows no suggestions.
+        public static bool SendCatalog(IInlineInvokeProxy cph, string requestId)
+        {
+            var lib = new OSWLib(cph, "OSW Panels");
+            Versioning.ProductManifest manifest = lib.FetchProductRegistry();   // null when offline
+            var list = new JArray();
+            if (manifest != null && manifest.Products != null)
+            {
+                foreach (var p in manifest.Products)
+                {
+                    if (p == null || string.IsNullOrWhiteSpace(p.Code) || string.IsNullOrWhiteSpace(p.PanelWidget)) continue;
+                    string status = (p.Status ?? "").Trim().ToLowerInvariant();
+                    if (status == "deprecated" || status == "retired" || status == "hidden") continue;
+
+                    // A product counts as installed when any code it provides
+                    // (usually just its own) has declared itself installed.
+                    var codes = (p.Provides ?? "").Split(',').Select(c => c.Trim()).Where(c => c.Length > 0).ToList();
+                    if (!codes.Contains(p.Code, StringComparer.OrdinalIgnoreCase)) codes.Insert(0, p.Code.Trim());
+                    string have = codes.FirstOrDefault(c => lib.IsModuleInstalled(c));
+
+                    // Only web links go to the picker (it opens them in the browser).
+                    string url = (p.DownloadUrl ?? "").Trim();
+                    if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) url = ShopUrl;
+
+                    list.Add(new JObject
+                    {
+                        ["code"] = p.Code.Trim(),
+                        ["name"] = string.IsNullOrWhiteSpace(p.Name) ? p.Code.Trim() : p.Name.Trim(),
+                        ["widget"] = p.PanelWidget.Trim(),
+                        ["tagline"] = (p.Tagline ?? "").Trim(),
+                        ["status"] = status,
+                        ["tier"] = (p.Tier ?? "").Trim(),
+                        ["url"] = url,
+                        ["installed"] = have != null,
+                        ["installedVersion"] = have != null ? lib.GetModuleVersion(have) : "",
+                        ["currentVersion"] = (p.CurrentVersion ?? "").Trim(),
+                    });
+                }
+            }
+            var o = new JObject { ["event"] = CatalogEvent, ["online"] = manifest != null, ["shopUrl"] = ShopUrl, ["products"] = list };
             if (!string.IsNullOrEmpty(requestId)) o["requestId"] = requestId;
             cph.WebsocketBroadcastJson(o.ToString(Formatting.None));
             return true;

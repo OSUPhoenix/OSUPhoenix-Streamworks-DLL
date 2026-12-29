@@ -22,6 +22,9 @@
       on stream.
     - Save calls the "OSW Panels" action (op: save), then waits for the
       OSW_Style broadcast to come back as confirmation.
+    [CATALOG]      panel widgets this streamer doesn't have yet, from the
+                   product registry (op "catalog"): "Not installed" cards
+                   previewed in THEIR theme, with a link to the shop page
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -208,6 +211,31 @@
   .toast { position: fixed; right: 16px; bottom: 16px; background: var(--metal); color: var(--ink); font-weight: 600; padding: 8px 14px; border-radius: 3px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+  /* ---- [CATALOG] widgets they don't have yet, shown in their own theme ---- */
+  .scope.more { border-style: dashed; min-width: 0; }
+  .scope.more b::before { content: "+  "; color: var(--red-hi); }
+  .shop { margin-top: 22px; display: grid; gap: 12px; }
+  .shop-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .shop-head h2 { margin: 0; font: 600 15px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--silver-1); }
+  .shop-head small { color: var(--muted); font-size: 12px; }
+  .shop-head button { margin-left: auto; padding: 3px 10px; font-size: 12px; }
+  .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .shop-card { display: grid; grid-template-rows: auto 1fr; border: 1px dashed var(--line-2); border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.012); }
+  .shop-card .stage { height: 130px; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+  .shop-card .stage > .osw-panel { position: absolute; left: 24px; right: 24px; top: 50%; translate: 0 -50%; width: auto; height: 64px; font-size: 15px; }
+  .shop-card .body { padding: 12px 14px 14px; display: grid; gap: 8px; align-content: start; }
+  .shop-card .name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 600 15px var(--f-display); letter-spacing: .04em; }
+  .shop-card p { margin: 0; font-size: 13px; color: var(--silver-2); }
+  .shop-card .badge { padding: 1px 8px; border-radius: 999px; font: 600 11px var(--f-body); letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line-2); color: var(--silver-2); }
+  .shop-card .badge.missing { color: #ffd2d4; border-color: rgba(224,18,29,.6); background: rgba(224,18,29,.12); }
+  .shop-card .badge.installed { color: #c9f2d2; border-color: rgba(70,190,110,.55); background: rgba(70,190,110,.1); }
+  .shop-card .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+  .shop-card a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 3px; text-decoration: none;
+    font: 600 13px var(--f-body); border: 1px solid var(--line-2); color: var(--fg); background: var(--raised); }
+  .shop-card a.btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .shop-card a.btn:hover { filter: brightness(1.12); }
+  .shop-card .upd { font-size: 12px; color: var(--warn); }
+
 </style>
 
 <!-- Written by OSWTools.dll when it opens the picker. If it's missing (the
@@ -281,6 +309,7 @@
 
       <p class="hint">Alerts have their own tab now (<b>Alerts</b>): a style per alert kind, each with a Test button.</p>
     </div>
+    <!-- [CATALOG] panel widgets they don't have yet (from the product registry), below Save. -->
   </div>
 
   <!-- RIGHT: pickers -->
@@ -349,6 +378,7 @@
         await discoverWidgets();
         await loadAllSaved();
         await showCurrent();
+        requestCatalog();                 // [CATALOG] in the background; cards appear when it answers
       },
       onDisconnect: () => { connected = false; setConn('bad', 'Disconnected · retrying'); refreshButtons(); },
       onError: () => setConn('bad', 'Can’t reach Streamer.bot'),
@@ -430,6 +460,7 @@
     await discoverWidgets();
     await loadAllSaved();
     await showCurrent();
+    requestCatalog();                     // [CATALOG] a widget may have been installed or added since
     toast(Object.keys(widgets).length ? 'Widgets refreshed' : 'No widgets yet');
   });
 
@@ -460,6 +491,12 @@
       pendingSwitch = next;
       $('widget').value = current;
       status(`You have unsaved changes to ${nameOf(current)}. Save them, or choose ${nameOf(next)} again to discard them.`, 'warn');
+    // [CATALOG] "+ More widgets": jumps to the cards on All widgets.
+    const extra = typeof catalogItems === 'function' && !shopHidden() ? catalogItems() : [];
+    if (extra.length) {
+      const miss = extra.filter(i => i.state === 'missing').length;
+      html += `<button type="button" class="scope more" data-more><b>More widgets</b><small>${miss ? `${miss} not installed` : `${extra.length} waiting for OBS`}</small></button>`;
+    }
       return;
     }
     pendingSwitch = null;
@@ -515,6 +552,101 @@
       $('stage-note').textContent = 'Stand-in preview';
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // [CATALOG] WIDGETS THEY DON'T HAVE YET
+  // The "OSW Panels" action answers op "catalog" from the product registry
+  // (the Google Sheet the DLL reads for update checks): every product with a
+  // "Panel Widget" column, and whether its Streamer.bot part is installed.
+  // Widgets that already have a tab are skipped. The rest show on All widgets
+  // as cards, previewed with the streamer's OWN theme ("here's how it would
+  // look on your stream"), with the product's page:
+  //   not installed  -> "Not installed" + Get it in the shop
+  //   installed      -> its Streamer.bot part is there, but its overlay never
+  //                     connected: how to add it to OBS
+  //   coming soon    -> "Coming soon" + Learn more
+  // An older DLL without the op, or no internet: no answer, nothing shown.
+  // ---------------------------------------------------------------------------
+  let catalog = null;
+  const SHOP_KEY = 'osw-picker-shop';
+  const shopHidden = () => { try { return localStorage.getItem(SHOP_KEY) === 'hidden'; } catch (e) { return false; } };
+  const webUrl = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u.trim())) ? u.trim() : null;
+  const shopUrl = () => webUrl(catalog && catalog.shopUrl) || 'https://osuphoenix.com';
+
+  async function requestCatalog() {
+    // The sheet can take a few seconds the first time (then it's cached for an hour).
+    const d = await ask('catalog', {}, 15000);
+    if (!d || !Array.isArray(d.products)) return;
+    catalog = d;
+    $('guide-shop').href = shopUrl();
+    renderScopes();
+    renderShop();
+  }
+  // Newer than? Plain "1.2.10" style versions; anything else counts as "no".
+  function newer(a, b) {
+    const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+    if (!pa.length || !pb.length || pa.some(isNaN) || pb.some(isNaN)) return false;
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+  function catalogItems() {
+    if (!catalog || !Array.isArray(catalog.products)) return [];
+    return catalog.products
+      .filter(p => p && p.widget && !widgets[p.widget] && webUrl(p.url))
+      .map(p => Object.assign({}, p, {
+        state: p.installed ? 'installed' : /^(coming[- ]soon|planned|soon)$/.test(p.status || '') ? 'soon' : 'missing'
+      }))
+      // Not installed first (that's the point), then coming soon, then installed-but-no-overlay.
+      .sort((a, b) => ({ missing: 0, soon: 1, installed: 2 }[a.state] - { missing: 0, soon: 1, installed: 2 }[b.state]) || String(a.name).localeCompare(b.name));
+  }
+  function renderShop() {
+    const box = $('shop');
+    const items = catalogItems();
+    box.hidden = scope !== THEME_ID || !items.length || shopHidden();
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const missing = items.filter(i => i.state === 'missing').length;
+    box.innerHTML = `<div class="shop-head"><h2>More Streamworks widgets</h2><small>${missing ? 'previewed with your theme' : 'installed, waiting for their overlay'}</small>` +
+      `<button type="button" data-shop-hide title="Hide these suggestions (the “How it works” guide links to the shop)">Hide</button></div><div class="shop-grid"></div>`;
+    const grid = box.querySelector('.shop-grid');
+    items.forEach(it => {
+      const url = webUrl(it.url);
+      const badge = { missing: '<span class="badge missing">Not installed</span>', installed: '<span class="badge installed">Installed</span>', soon: '<span class="badge">Coming soon</span>' }[it.state];
+      const text = it.state === 'installed'
+        ? 'Its Streamer.bot part is installed. Add its overlay to OBS as a Local file browser source (with Streamer.bot running), then press Refresh to style it here.'
+        : (it.tagline || (it.state === 'soon' ? 'On its way to the Streamworks shop.' : 'Works with this style picker and your theme.'));
+      const upd = it.state === 'installed' && newer(it.currentVersion, it.installedVersion)
+        ? `<span class="upd">Update available: ${escapeHtml(it.installedVersion)} → ${escapeHtml(it.currentVersion)}</span>` : '';
+      const link = it.state === 'missing'
+        ? `<a class="btn primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">Get it in the shop ↗</a>`
+        : `<a class="btn" href="${escapeHtml(url)}" target="_blank" rel="noopener">${it.state === 'soon' ? 'Learn more' : 'Product page'} ↗</a>`;
+      const card = el(`<article class="shop-card" data-code="${escapeHtml(it.code)}">
+        <div class="stage bg-${(document.querySelector('[data-bg][aria-pressed=true]') || { dataset: { bg: 'dark' } }).dataset.bg}">
+          <div class="osw-panel" data-osw-manual>${sampleContent({ missing: 'Your theme on', soon: 'Coming soon', installed: 'Ready for its overlay' }[it.state], escapeHtml(it.name), 'star', true)}</div></div>
+        <div class="body"><div class="name">${escapeHtml(it.name)} ${badge}</div><p>${escapeHtml(text)}</p>
+          <div class="actions">${link}${upd}</div></div></article>`);
+      grid.appendChild(card);
+    });
+    paintShop();
+  }
+  // The cards wear the theme being edited, so they change as it does.
+  function paintShop() {
+    $('shop').querySelectorAll('.shop-card .osw-panel').forEach(p => showLook(p, clone(model.theme)));
+  }
+  $('shop').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-shop-hide]')) return;
+    try { localStorage.setItem(SHOP_KEY, 'hidden'); } catch (e2) { /* stays hidden until reload */ }
+    $('shop').hidden = true; $('shop').innerHTML = '';
+    renderScopes();
+    toast('Hidden. “How it works” still links to the shop.');
+  });
+  // The guide's shop link brings the suggestions back.
+  $('guide-shop').addEventListener('click', () => {
+    try { localStorage.removeItem(SHOP_KEY); } catch (e) { /* ignore */ }
+    setTimeout(() => { renderScopes(); renderShop(); }, 0);
+  });
 
   // ---- Preview diagnostics ------------------------------------------------
   // The overlay reports its startup steps (osw-overlay-status). Each step
