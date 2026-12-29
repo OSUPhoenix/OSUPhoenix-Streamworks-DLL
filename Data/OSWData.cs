@@ -42,7 +42,7 @@ namespace OSWTools.Data
             FileManager.EnsureToolFolder(toolName);
             string path    = FileManager.GetFilePath(toolName, fileName);
             string content = JsonConvert.SerializeObject(data, _settings);
-            await SafeWriter.WriteAsync(path, content);
+            await SafeWriter.WriteAsync(path, content).ConfigureAwait(false);   // ★ 2026-12-15: see SafeWriter (deadlock fix)
         }
 
         /// <summary>
