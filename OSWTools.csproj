@@ -109,6 +109,8 @@
     <EmbeddedResource Include="Panels\osw-style-picker.html" />
     <EmbeddedResource Include="Panels\osw-achievement.css" />
     <EmbeddedResource Include="Panels\osw-achievement.js" />
+    <EmbeddedResource Include="Panels\osw-leaderboard.css" />
+    <EmbeddedResource Include="Panels\osw-leaderboard.js" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
