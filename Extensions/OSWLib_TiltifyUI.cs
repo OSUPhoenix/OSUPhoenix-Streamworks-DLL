@@ -147,49 +147,7 @@ namespace OSWTools
             this.ForeColor       = OSWTheme.CTxt;
 
             // ── Header panel ──────────────────────────────────────────────────
-            // PaintHeaderBg draws CPnl fill + bottom divider line.
-            var header = new Panel { Dock = DockStyle.Top, Height = 80 };
-            header.Paint += OSWTheme.PaintHeaderBg;
-
-            // Left red accent strip
-            header.Controls.Add(new Panel
-            {
-                Width     = 4,
-                Dock      = DockStyle.Left,
-                BackColor = OSWTheme.CAcc
-            });
-
-            // StreamWorks logo from embedded resource — null-safe if not embedded
-            var logo = new PictureBox
-            {
-                Size      = new Size(52, 52),
-                Location  = new Point(14, 14),
-                SizeMode  = PictureBoxSizeMode.Zoom,
-                BackColor = Color.Transparent,
-                Image     = OSWTheme.GetEmbeddedLogo()
-            };
-            header.Controls.Add(logo);
-
-            header.Controls.Add(new Label
-            {
-                Text      = "Tiltify Integration",
-                Font      = _fnTitle,
-                ForeColor = OSWTheme.CTxt,
-                BackColor = Color.Transparent,
-                AutoSize  = false,
-                Location  = new Point(76, 12),
-                Size      = new Size(440, 28)
-            });
-            header.Controls.Add(new Label
-            {
-                Text      = "OSUPhoenix StreamWorks  •  Credentials stored in OSWData\\Tiltify\\config.json",
-                Font      = _fnSubtitle,
-                ForeColor = OSWTheme.CDim,
-                BackColor = Color.Transparent,
-                AutoSize  = false,
-                Location  = new Point(76, 46),
-                Size      = new Size(440, 18)
-            });
+            var header = new OSWHeader("Tiltify Integration", 80, "Credentials stored in\nOSWData\\Tiltify\\config.json");   // [HEADER] style picker look (Theme/OSWHeader.cs)
             this.Controls.Add(header);
 
             // ── Main content panel ────────────────────────────────────────────

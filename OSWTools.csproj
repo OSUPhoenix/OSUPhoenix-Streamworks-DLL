@@ -101,6 +101,9 @@
     <EmbeddedResource Include="Theme\OSUPhoenix Logo.png" />
     <EmbeddedResource Include="Theme\StreamWorks 500 px.png" />
     <EmbeddedResource Include="Theme\Streamworks Notion Banner.png" />
+    <!-- [HEADER] fonts for Theme\OSWHeader.cs, with their licenses -->
+    <EmbeddedResource Include="Theme\Fonts\*.ttf" />
+    <EmbeddedResource Include="Theme\Fonts\*.txt" />
     <EmbeddedResource Include="Panels\osw-panels.css" />
     <EmbeddedResource Include="Panels\osw-panels.js" />
     <EmbeddedResource Include="Panels\osw-style-picker.html" />
