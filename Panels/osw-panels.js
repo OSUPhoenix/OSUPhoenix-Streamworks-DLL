@@ -1,6 +1,8 @@
 /* ==========================================================================
    osw-panels.js  —  OSUPhoenix Streamworks shared panel helper
-   Version 1.6.1   (pairs with osw-panels.css 1.6.x)
+   Version 1.9.0   (pairs with osw-panels.css 1.9.x)
+     1.9.0  "glitter" skin; "glow" (glow strength); STYLE_KEYS; update();
+            apply() can now remove a font (font: null)
      1.6.2  (CSS) alert color wins over an inline accent
      1.6.1  reset(), apply(panel, cfg, { fresh: true })
      1.6.0  OSWPanels.burst(): confetti, coins, gems, images, shockwave,
@@ -72,7 +74,7 @@
 (function (global) {
   'use strict';
 
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
 
   /* ------------------------------------------------------------------
      CATALOG — what exists. The gallery page builds itself from these,
@@ -85,7 +87,9 @@
   const SKINS = ['solid', 'edge', 'tag', 'chip', 'neon', 'glass', 'rgb', 'deco', 'pixel', 'fancy', 'bevel',
     // v1.2
     'hud', 'echo', 'hatch', 'slash', 'lightbar', 'shards', 'wings', 'speedlines', 'neon-lines',
-    'gate', 'badge', 'chevron', 'header'];
+    'gate', 'badge', 'chevron', 'header',
+    // v1.9
+    'glitter'];
   // v1.2: set on the panel, style its .osw-icon. "circle"/"inline" = default (no class).
   const ICON_SHAPES = ['circle', 'diamond', 'hexagon', 'pentagon', 'shield', 'square', 'rounded', 'slant'];
   const ICON_POSITIONS = ['inline', 'top', 'bottom'];
@@ -187,6 +191,7 @@
     textureColor: ['--osw-texture-color'], textureScale: ['--osw-texture-scale'],
     textureOpacity: ['--osw-texture-opacity'],
     fontScale: ['--osw-font-scale'],         // v1.7: text size, 1 = normal (0.5 to 2)
+    glow: ['--osw-glow'],                    // v1.9: glow strength of glowing skins, 1 = normal
     strokeWidth: ['--osw-stroke-w', 'px'], strokeColor: ['--osw-stroke-color'], textShadow: ['--osw-text-shadow'],
     inMs: ['--osw-in-ms', 'ms'], outMs: ['--osw-out-ms', 'ms'], swapMs: ['--osw-swap-ms', 'ms']
   };
@@ -336,6 +341,8 @@
     }
 
     // Fonts: quote the family and keep a fallback stack.
+    // v1.9: font null/"" removes it (back to the skin's or the default font).
+    if ('font' in cfg && !cfg.font) panel.style.removeProperty('--osw-font');
     if (cfg.font) {
       panel.style.setProperty('--osw-font', `"${String(cfg.font).replace(/"/g, '')}", "Segoe UI", system-ui, sans-serif`);
       if (cfg.fontIsGoogle) util.loadGoogleFont(cfg.font);
@@ -373,6 +380,34 @@
       if (cfg.effectOptions) state.effect.set(cfg.effectOptions);
       else if ('accent' in cfg) state.effect.refresh();   // follow the new accent color
     }
+    return panel;
+  }
+
+  /* update(panel, style)  (v1.9) — show a WHOLE saved look, cheaply.
+     A widget gets its full look every time (saved, previewed, re-sent), but
+     re-applying everything "fresh" restarts effects like embers or shine on
+     every slider tick in the style picker. So:
+       - the design changed (shape, skin, texture, effect, motion, icon):
+         apply fresh, so nothing from the old design is left behind;
+       - only tokens changed (colors, font, sizes): apply just the changed
+         keys, with null for any key that went away (back to default).
+     This is integration rule 5 ("apply only when it actually changed") as
+     one call. Keys apply() doesn't know (a widget's own settings) are
+     ignored, so a widget can pass its whole look.json style. */
+  const DESIGN_KEYS = ['preset', 'shape', 'skin', 'texture', 'texturePalette', 'textureColors', 'effect',
+    'effectOptions', 'motion', 'iconShape', 'iconPosition'];
+  function update(panel, style) {
+    if (!panel) return panel;
+    const next = style && typeof style === 'object' ? style : {};
+    const json = (v) => JSON.stringify(v === undefined ? null : v);
+    const prev = panel._oswLook;
+    panel._oswLook = JSON.parse(JSON.stringify(next));
+    if (!prev || DESIGN_KEYS.some(k => json(prev[k]) !== json(next[k]))) return apply(panel, next, { fresh: true });
+    const changes = {};
+    new Set(Object.keys(prev).concat(Object.keys(next))).forEach(k => {
+      if (json(prev[k]) !== json(next[k])) changes[k] = k in next ? next[k] : null;
+    });
+    if (Object.keys(changes).length) apply(panel, changes);
     return panel;
   }
 
@@ -2189,6 +2224,13 @@
     apply, reset, upgrade, init, show, hide, swap, play, fitText, updateSafeArea, fontScaleOf, readURL, readData,
     registerEffect, registerParticles, PARTICLE_PALETTES, PARTICLE_PRESETS,
     burst, registerBurst, BURSTS, GEM_TIERS, AMBIENT_EFFECTS, ALERT_BURSTS, ALERT_DEFAULTS, resolveAlert, playAlert, normalize, assets, util,
-    fromInfoPanelSnapshot, fromDonorTicker, fromSocialRotator
+    fromInfoPanelSnapshot, fromDonorTicker, fromSocialRotator,
+    // v1.9
+    update, DESIGN_KEYS,
+    // Every key apply() understands. The style picker's shared theme and
+    // "entire look" copy use this list: anything else in a look (alerts, a
+    // widget's own settings like the Achievements coin) belongs to that one
+    // widget and is never shared.
+    STYLE_KEYS: KEYS.concat(['effectOptions'])
   };
 })(window);

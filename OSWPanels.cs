@@ -37,8 +37,10 @@
 // The contract (names, formats) is in INTEGRATION.md.
 //
 // SETUP IN THE PROJECT
-//   Put osw-panels.css, osw-panels.js and osw-style-picker.html in a folder
-//   named "Panels" and set each file's Build Action to "Embedded Resource".
+//   Put osw-panels.css, osw-panels.js, osw-achievement.css, osw-achievement.js
+//   and osw-style-picker.html in a folder named "Panels" and set each file's
+//   Build Action to "Embedded Resource". Every file in there is unpacked to
+//   OSWData/osw-panels/, so a new one needs no code change here.
 //   This code finds them by the ".Panels." part of their resource name, so it
 //   doesn't depend on your project's namespace.
 // =============================================================================
@@ -80,6 +82,9 @@ namespace OSWTools
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "InfoPanel", "INFO" },
+                // ★ 2026-12-16: the Achievements overlay keeps its look next to
+                // the Achievement System's own files (OSWData/SAS/look.json).
+                { "Achievements", "SAS" },
             };
 
         // Data files an overlay may ask for with op "getFile". Only these: the
@@ -161,7 +166,11 @@ namespace OSWTools
                 // number someone has to remember to bump. Overlays add it to the
                 // file links (osw-panels.css?v=...), so a DLL update makes them
                 // load the new files instead of an old cached copy.
-                _version = Fingerprint(css, js);
+                // [FILES] Every embedded panel file counts (sorted by name, so the
+                // order is always the same): a DLL update that only changes the
+                // picker or osw-achievement.js still unpacks and still makes
+                // overlays load the new copy.
+                _version = Fingerprint(files.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => kv.Value).ToArray());
 
                 // [FILES] Overlays load the library straight from these files.
                 Unpack(cph, files, _version);
