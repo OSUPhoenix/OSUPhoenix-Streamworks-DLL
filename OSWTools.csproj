@@ -97,6 +97,7 @@
          Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
   <ItemGroup>
+  <EmbeddedResource Include="Versioning\OSW-FixReferences.ps1" />
     <EmbeddedResource Include="Theme\OSUPhoenix Logo.png" />
     <EmbeddedResource Include="Theme\StreamWorks 500 px.png" />
     <EmbeddedResource Include="Theme\Streamworks Notion Banner.png" />
