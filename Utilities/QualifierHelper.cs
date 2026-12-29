@@ -101,11 +101,16 @@ namespace OSWTools.Utilities
                 if (op != '>' && op != '<')
                     return false;
 
-                if (!double.TryParse(part.Substring(1).Trim(),
-                    NumberStyles.Any, CultureInfo.InvariantCulture, out double dollars))
+                // ★ (SAS Phase 2) decimal, not double. With double, ">1.10"
+                // became 110.00000000000001 → Ceiling → 111 cents, so a $1.10
+                // donation (also mis-rounded to 111) matched only by accident.
+                // decimal stores 1.10 exactly: ">1.10" → 110, and SAS now
+                // counts a $1.10 donation as exactly 110 too.
+                if (!decimal.TryParse(part.Substring(1).Trim(),
+                    NumberStyles.Number, CultureInfo.InvariantCulture, out decimal dollars))
                     return false;
 
-                int threshCents = (int)Math.Ceiling(dollars * 100);
+                int threshCents = (int)Math.Ceiling(dollars * 100m);
                 bool ok = (op == '>') ? valueInCents >= threshCents : valueInCents <= threshCents;
                 if (!ok)
                     return false;
