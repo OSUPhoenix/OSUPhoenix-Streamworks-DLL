@@ -167,19 +167,34 @@ namespace OSWTools
             // The main error message goes to both channels via Write()
             Write(LogLevel.ERROR, source, message);
 
-            // Exception detail goes to the OSW file only (via AppendLine directly)
-            // so SB's log stays readable for other developers.
-            if (ex != null)
-            {
-                string prefix = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [ERROR] [{source,-12}] ";
-                AppendLine(prefix + $"  >> {ex.GetType().Name}: {ex.Message}");
-                if (!string.IsNullOrEmpty(ex.StackTrace))
-                    AppendLine(prefix + $"  >> Stack: {ex.StackTrace.Trim()}");
+            // Exception detail goes to the OSW file only so SB's log stays
+            // readable for other developers.
+            // ★ 2026-12-16: moved into WriteException() so FileOnly() can share it.
+            WriteException(source, ex);
+        }
 
-                // Also log inner exceptions if present (common with async/await failures)
-                if (ex.InnerException != null)
-                    AppendLine(prefix + $"  >> Inner: {ex.InnerException.Message}");
-            }
+        /// <summary>
+        /// ★ 2026-12-16 — OSW FILE ONLY. Writes the line to the OSW log file
+        /// and NOT to Streamer.bot's log.
+        ///
+        /// Why this exists: OSWLib.LogInfo/Warn/Error/Debug (Core/Logging.cs)
+        /// already write their own tagged line to Streamer.bot's log
+        /// ("[Achievement System] message"). They used to call Info()/Warn()/
+        /// Error() for the file side, but those ALSO write to Streamer.bot's
+        /// log, so every OSWLib line showed up there twice:
+        ///     [Watch Streak] [WatchStreak] Ready (v1.0.0).
+        ///     [WatchStreak] Ready (v1.0.0).
+        /// OSWLib now calls this instead. Direct OSWLogger.Info(...) calls from
+        /// your own actions are unchanged: they still write to both channels.
+        ///
+        /// internal = only code inside OSWTools.dll can call it, so it doesn't
+        /// show up as public API for Streamer.bot actions.
+        /// </summary>
+        internal static void FileOnly(LogLevel level, string source, string message, Exception ex = null)
+        {
+            if (level < _minimumLevel) return;   // same level filter as Write()
+            WriteFileLine(level, source, message);
+            WriteException(source, ex);
         }
 
         /// <summary>
@@ -273,10 +288,18 @@ namespace OSWTools
             }
 
             // ── Channel 2: OSW log file ───────────────────────────────────────
-            // Full detail with timestamp, level, and source column.
-            // This is where verbosity lives — timestamps, source tags, exception
-            // traces, session headers. Everything SB's log can't give you.
-            //
+            // ★ 2026-12-16: moved into WriteFileLine() so FileOnly() uses the
+            // exact same format.
+            WriteFileLine(level, source, message);
+        }
+
+        /// <summary>
+        /// The OSW file line: full detail with timestamp, level, and source column.
+        /// This is where verbosity lives — timestamps, source tags, exception
+        /// traces, session headers. Everything SB's log can't give you.
+        /// </summary>
+        private static void WriteFileLine(LogLevel level, string source, string message)
+        {
             // Format:  [2026-03-29 14:32:01.443] [INFO   ] [SAS         ] Message here
             // {level,-7}   left-pads level name to 7 chars (VERBOSE is the longest).
             // {source,-12} left-pads source to 12 chars — adjust if your tool
@@ -287,6 +310,23 @@ namespace OSWTools
                           message;
 
             AppendLine(line);
+        }
+
+        /// <summary>
+        /// Exception detail (type, message, stack, inner) — OSW file only.
+        /// Does nothing when ex is null.
+        /// </summary>
+        private static void WriteException(string source, Exception ex)
+        {
+            if (ex == null) return;
+            string prefix = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [ERROR] [{source,-12}] ";
+            AppendLine(prefix + $"  >> {ex.GetType().Name}: {ex.Message}");
+            if (!string.IsNullOrEmpty(ex.StackTrace))
+                AppendLine(prefix + $"  >> Stack: {ex.StackTrace.Trim()}");
+
+            // Also log inner exceptions if present (common with async/await failures)
+            if (ex.InnerException != null)
+                AppendLine(prefix + $"  >> Inner: {ex.InnerException.Message}");
         }
 
         /// <summary>

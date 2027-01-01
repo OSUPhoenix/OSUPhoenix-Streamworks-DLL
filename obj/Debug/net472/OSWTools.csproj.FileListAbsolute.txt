@@ -1,0 +1,11 @@
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.csproj.AssemblyReference.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.GeneratedMSBuildEditorConfig.editorconfig
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.AssemblyInfoInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.AssemblyInfo.cs
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.csproj.CoreCompileInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net472\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net472\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net472\Newtonsoft.Json.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.csproj.Up2Date
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net472\OSWTools.pdb

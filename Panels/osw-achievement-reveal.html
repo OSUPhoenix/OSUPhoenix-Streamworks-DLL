@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSW Achievement Reveal</title>
+<!--
+  OSW ACHIEVEMENT REVEAL — prototype v0.4
+  =======================================
+  Your Blender "Achievement Alert" rebuilt in HTML/CSS/JS on top of the
+  osw-panels library. Put this file NEXT TO osw-panels.css and osw-panels.js
+  (the same way gallery.html works) and open it in a browser.
+
+  WHAT'S NEW IN 0.3
+    - Text fills the panel instead of bunching up next to the coin:
+        1. the far end's edge comes from the library's own safe-area
+           measurement (OSWPanels.updateSafeArea), so slanted shapes are
+           respected, plus a margin you set;
+        2. the title (or, on center placement's right side, the username)
+           grows until it fills that width, capped by the panel's height
+           and a "largest size" setting;
+        3. any space still left over is split evenly, so the text block
+           sits centred in its area (or hugs the coin, if you prefer).
+      Settings: look.layout = { fill, maxGrow, align, margin } (called
+      look.text in 0.3; renamed in 0.4, old saves still load).
+
+  WHAT'S NEW IN 0.4
+    - Fonts and text colors, using the library's own tokens (font, text,
+      textDim, weight, fontScale, strokeWidth/strokeColor, textShadow) plus
+      labelColor. The style picker's "Font & text" section already writes
+      exactly these keys.
+    - The look is now FLAT, the same shape as every widget's look.json:
+      library keys at the top level, plus this widget's own keys
+      (coin, layout, alerts, labelColor) beside them.
+
+  WHAT'S NEW IN 0.2
+    - Coin entrance has a real bounce (overshoot, dip, settle), with a
+      "bounce" amount you can turn up or down.
+    - Coin placement: left, center or right. Center splits the text.
+    - Glow arcs: count, length, spin speed, direction (or still).
+    - The pill is now a real .osw-panel, so every library SHAPE, SKIN,
+      TEXTURE and EFFECT works on it (set with OSWPanels.apply()).
+    - Glitter is now a library skin: osw-skin--glitter. Works on any shape.
+    - Achievement types (standard, multiplier, hype train, exclusive), each
+      with its own color and headline. Uses the library's own alert system
+      (look.alerts + OSWPanels.resolveAlert), the same one the Info Panel
+      uses for follow/subscribe/cheer.
+    - "Stay on screen" hold mode (hold: "manual" + OSWAchievement.release()).
+
+  This file has two halves, clearly marked:
+    [LIBRARY]   the glitter skin + the .osw-ach component (CSS) and the
+                OSWAchievement object (JS). This is what moves into
+                osw-panels.css / osw-panels.js.
+    [TEST PAGE] the preview monitor, controls and payload readouts.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="osw-panels.css">
+<style>
+/* VOICE: a broadcast tool bench: dark, precise, red only where it matters
+   IDEA: a stream preview monitor with a control desk under it
+   PICTURE: the live alert itself, large, on a stream-like backdrop
+   COLOUR and TYPE: black and graphite, silver structure, red for action; Barlow Semi Condensed
+   LAYOUT: title, monitor, phase strip, then the control cards and the payloads */
+:root{color-scheme:dark;--bg:#0a0a0c;--panel:#131316;--line:#2a2b31;--ink:#eef0f3;--muted:#9a9da6;--silver:#c9ccd3;--red:#e01b24}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Barlow Semi Condensed',Barlow,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* =====================================================================
+   [LIBRARY] 1) New skin: glitter  (add to section 5b of osw-panels.css,
+   and 'glitter' to SKINS in osw-panels.js)
+   ---------------------------------------------------------------------
+   The frame layer is already cut to a ring for every shape (clip-path
+   for polygons, mask for rounded ones). So the skin only has to PAINT
+   the frame: dots tiled at odd sizes (9x4, 13x5, 17x6) never line up,
+   which reads as random glitter. It paints through --osw-frame-paint, so
+   a frameColor set in the picker still wins.
+   The twinkle layer is the frame's ::after. Clip-path and mask apply to
+   an element's children too, so it stays inside the ring.
+   ===================================================================== */
+.osw-skin--glitter {
+  --osw-frame-w: 4px;
+  --osw-frame-paint:
+    radial-gradient(circle, #fff 0 .7px, transparent 1.3px) 0 0 / 9px 4px,
+    radial-gradient(circle, #c9ccd3 0 .8px, transparent 1.5px) 4px 2px / 13px 5px,
+    linear-gradient(90deg, color-mix(in oklab, var(--osw-accent) 65%, #000), var(--osw-accent) 50%, color-mix(in oklab, var(--osw-accent) 65%, #000));
+  --osw-fill: radial-gradient(130% 160% at 30% 0%, #2d2d33, #121215 58%, #08080a);
+}
+.osw-skin--glitter > .osw-panel__frame::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle, #fff 0 1px, transparent 1.8px) 2px 1px / 17px 6px;
+  animation: osw-glitter 1.4s steps(3) infinite;
+}
+@keyframes osw-glitter { 50% { opacity: .15; background-position: 10px 3px; } }
+/* glossy top half, like the Blender render */
+.osw-skin--glitter > .osw-panel__fill::before {
+  content: ""; inset: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / 0) 42%);
+}
+
+/* =====================================================================
+   [LIBRARY] 2) Achievement reveal component
+   ===================================================================== */
+.osw-ach{
+  --ach-accent:#e01b24;            /* set per alert from the achievement type */
+  --ach-hot:color-mix(in oklab,var(--ach-accent) 30%,#fff);   /* white-hot arc centre */
+  --ach-silver:#c9ccd3;
+  --ach-w:900px;                   /* overall size: matches the 900x150 render */
+  --ach-h:150px;
+  --ach-coin:calc(var(--ach-h) * .94);
+  --ach-gap:16px;                  /* space between coin and text */
+  --ach-end:calc(var(--ach-h) * .36);  /* fallback distance from the panel's far end */
+  /* The real distances from each end: measured at play time (safe area +
+     margin) and written here by layoutText(). */
+  --ach-far-l:var(--ach-end);
+  --ach-far-r:var(--ach-end);
+  --ach-arc-turn:3.2s;             /* one arc rotation (setLook: coin.arcs.speed) */
+  position:relative;width:var(--ach-w);height:var(--ach-h);
+  font-family:'Barlow Semi Condensed',Barlow,Arial,sans-serif;
+}
+
+/* ---- The panel. A real .osw-panel (OSWPanels.apply gives it shape, skin,
+   texture, effect). It sits centred and the timeline animates its WIDTH.
+   Why width and not clip-path or scaleX? The library writes every shape in
+   % plus px tokens, so at any width the hexagon points and pill ends are
+   redrawn correctly, and textures keep their tile size. scaleX would
+   stretch them; a clip would slice the shape with a straight edge. */
+.osw-ach .osw-ach__bar{
+  position:absolute;top:0;left:50%;translate:-50% 0;
+  height:100%;width:0;max-width:none;
+}
+
+/* ---- The medal (coin). Three faces stacked in the same spot; only one
+   faces the camera at a time. backface-visibility:hidden means a face
+   turned past 90deg disappears, so a flip is: old face 0 -> 90deg, then
+   new face -90 -> 0deg. perspective on the parent gives the 3D depth.
+   Its horizontal position is the `translate` property, set by the script. */
+.osw-medal{
+  position:absolute;z-index:4;left:0;
+  top:calc((var(--ach-h) - var(--ach-coin)) / 2);
+  width:var(--ach-coin);height:var(--ach-coin);
+  perspective:700px;scale:0;
+}
+.osw-medal__face{
+  position:absolute;inset:0;border-radius:50%;
+  background:#111 center/cover no-repeat;
+  backface-visibility:hidden;transform:rotateY(-90deg);
+}
+.osw-medal__face--front{transform:rotateY(0deg)}
+/* Gloss over the coin art so a flat user image still reads as metal */
+.osw-medal__face--coin::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  background:linear-gradient(140deg,rgb(255 255 255/.32),rgb(255 255 255/0) 38%,rgb(255 255 255/0) 70%,rgb(255 255 255/.12));
+}
+/* The avatar face: dark rim + the picture cropped to a circle. This is what
+   replaces the Blender holdout. */
+.osw-medal__face--avatar{background:#0b0b0d;box-shadow:inset 0 0 0 2px #000}
+.osw-medal__face--avatar img{
+  position:absolute;inset:7%;width:86%;height:86%;border-radius:50%;object-fit:cover;
+  box-shadow:0 0 0 2px color-mix(in oklab,var(--ach-accent) 55%,transparent);
+}
+
+/* ---- Glowing arcs. Why two elements? CSS applies filter BEFORE mask, so a
+   glow on the masked element would be cut off by its own mask. The parent
+   carries the glow (filter); the child carries the shape (mask).
+   The arc pattern itself (how many, how long) is a conic-gradient the
+   script writes, see arcGradient(). */
+.osw-medal__arcs{
+  position:absolute;inset:-6%;opacity:0;pointer-events:none;
+  filter:drop-shadow(0 0 5px var(--ach-accent)) drop-shadow(0 0 14px var(--ach-accent));
+}
+.osw-medal__arcs i{
+  position:absolute;inset:0;border-radius:50%;
+  /* keep only a thin ring at the outer edge */
+  mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px) calc(100% - 1px),transparent);
+  animation:ach-spin var(--ach-arc-turn) linear infinite;
+}
+@keyframes ach-spin{to{rotate:1turn}}
+
+/* ---- Text. Two blocks: "main" (label, title, user) and "side" (only
+   used by center placement: "Earned by" + user on the coin's other side).
+   Placement classes move the blocks; the script reveals each line. */
+/* Lines shrink to their own width (align-items, not stretch), so the
+   script can measure the widest one and centre the group in leftover space. */
+.osw-ach__text{
+  position:absolute;z-index:3;top:0;bottom:0;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
+}
+.osw-ach__text>*{opacity:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* left (default): coin at the left end, text to its right */
+.osw-ach__main{left:calc(var(--ach-h) + var(--ach-gap));right:var(--ach-far-r)}
+.osw-ach__side{display:none}
+/* right: mirror it */
+.osw-ach--right .osw-ach__main{left:var(--ach-far-l);right:calc(var(--ach-h) + var(--ach-gap));align-items:flex-end;text-align:right}
+/* center: label + title left of the coin, user right of it */
+.osw-ach--center .osw-ach__main{left:var(--ach-far-l);right:calc(50% + var(--ach-coin) / 2 + var(--ach-gap));align-items:flex-end;text-align:right}
+.osw-ach--center .osw-ach__main .osw-ach__user{display:none}
+/* center gives the title half the room, so let it wrap to two lines */
+.osw-ach--center .osw-ach__main .osw-ach__title{white-space:normal;text-wrap:balance;font-size:calc(var(--ach-h) * .2 * var(--ach-fs));max-height:2.15em;line-height:1.05}
+.osw-ach--center .osw-ach__side{display:flex;left:calc(50% + var(--ach-coin) / 2 + var(--ach-gap));right:var(--ach-far-r)}
+.osw-ach__text>[hidden]{display:none}
+.osw-ach__text>*{max-width:100%}
+
+/* ---- Text look (v0.4). The text reads the SAME tokens the panel library
+   uses, so the style picker's existing "Font & text" section drives it:
+     --osw-font         font family (Google fonts load through apply())
+     --osw-text         title color          --osw-text-dim   username color
+     --osw-weight       title weight         --osw-font-scale text size
+     --osw-stroke-w / --osw-stroke-color     text outline
+     --osw-text-shadow  text shadow
+   Custom properties only inherit DOWN the page, and the text is a sibling
+   of the panel, not inside it. So the script copies these tokens from the
+   panel to the component's root after every apply() (syncTextTokens).
+   Each var() has a fallback for when nothing is set yet. */
+.osw-ach{
+  --ach-fs:var(--osw-font-scale,1);
+  --ach-label-color:color-mix(in oklab,var(--ach-accent) 55%,#fff);   /* "accent" label; a set color replaces it */
+}
+.osw-ach__text{
+  font-family:var(--osw-font,'Barlow Semi Condensed',Barlow,Arial,sans-serif);
+  -webkit-text-stroke:var(--osw-stroke-w,0px) var(--osw-stroke-color,transparent);
+  paint-order:stroke fill;              /* outline drawn under the letters, so thin fonts stay readable */
+  text-shadow:var(--osw-text-shadow,none);
+}
+.osw-ach__label{font-weight:600;font-size:calc(var(--ach-h) * .115 * var(--ach-fs));letter-spacing:.2em;text-transform:uppercase;line-height:1.1;
+  color:var(--ach-label-color)}
+.osw-ach__title{font-weight:var(--osw-weight,700);font-size:calc(var(--ach-h) * .27 * var(--ach-fs));line-height:1.05;color:var(--osw-text,#f4f5f7)}
+.osw-ach__user{font-weight:500;font-size:calc(var(--ach-h) * .14 * var(--ach-fs));line-height:1.15;color:var(--osw-text-dim,var(--ach-silver))}
+.osw-ach__side .osw-ach__user{font-weight:var(--osw-weight,700);font-size:calc(var(--ach-h) * .2 * var(--ach-fs));color:var(--osw-text,#f4f5f7)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 32px;margin-bottom:20px}
+.head h1{font-size:clamp(32px,4.4vw,48px);font-weight:700;text-wrap:balance}
+.head p{margin:6px 0 0;color:var(--muted);max-width:66ch}
+.tag{font-size:13px;color:var(--silver);border:1px solid var(--line);border-radius:999px;padding:4px 12px;white-space:nowrap}
+</style>
+<header class="head">
+  <div>
+    <h1>Achievement reveal</h1>
+    <p>Your Blender alert rebuilt on the panel library. Every shape, skin, texture and effect from osw-panels works on the bar, and each achievement type gets its own color.</p>
+  </div>
+  <span class="tag">Prototype v0.4 · osw-panels <span id="libVer"></span></span>
+</header>
+
+<style>
+.monitor{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.stage{position:relative;height:340px;overflow:hidden;transition:background .3s}
+.stage[data-bg=scene]{background:
+  radial-gradient(40% 70% at 18% 30%,#2b1630 0,transparent 70%),
+  radial-gradient(45% 80% at 85% 75%,#10283a 0,transparent 70%),
+  linear-gradient(160deg,#17171d,#0c0c10)}
+.stage[data-bg=checker]{background:repeating-conic-gradient(#2a2a2e 0 25%,#1d1d20 0 50%) 0 0/24px 24px}
+.stage[data-bg=green]{background:#00b140}
+.scaler{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(var(--s,1))}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-top:1px solid var(--line)}
+.phases{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 420px;list-style:none;margin:0;padding:0}
+.phases li{font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.phases li.on{border-color:var(--red);color:#fff;background:color-mix(in oklab,var(--red) 30%,transparent)}
+.phases li.done{color:var(--silver)}
+.btn{font:600 16px/1 'Barlow Semi Condensed',sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);
+  background:#1c1c21;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn:hover{border-color:var(--silver)}
+.btn--red{background:var(--red);border-color:var(--red);color:#fff}
+.btn--red:hover{background:#f02a33;border-color:#f02a33}
+.btn:focus-visible,.slot label:focus-within,.seg label:focus-within,input:focus-visible,select:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.pin{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--silver);min-height:44px;cursor:pointer}
+.pin input{width:20px;height:20px;accent-color:var(--red)}
+</style>
+<section class="monitor" aria-label="Preview">
+  <div class="stage" id="stage" data-bg="scene">
+    <div class="scaler" id="scaler">
+
+      <!-- [LIBRARY] component markup. A widget's overlay HTML would contain just this. -->
+      <div class="osw-ach" id="ach">
+        <!-- data-osw-manual: the library's auto-start leaves it alone, the
+             component calls apply() itself. data-osw-safe="off": the text
+             lives outside the panel, so skip measuring the safe area on
+             every frame of the width animation. -->
+        <div class="osw-ach__bar" data-osw-manual data-osw-safe="off"></div>
+        <div class="osw-ach__text osw-ach__main">
+          <div class="osw-ach__label"></div>
+          <div class="osw-ach__title"></div>
+          <div class="osw-ach__user"></div>
+        </div>
+        <div class="osw-ach__text osw-ach__side">
+          <div class="osw-ach__label osw-ach__by">Earned by</div>
+          <div class="osw-ach__user"></div>
+        </div>
+        <div class="osw-medal">
+          <div class="osw-medal__face osw-medal__face--coin osw-medal__face--front"></div>
+          <div class="osw-medal__face osw-medal__face--avatar"><img alt=""></div>
+          <div class="osw-medal__face osw-medal__face--coin osw-medal__face--back"></div>
+          <div class="osw-medal__arcs"><i></i></div>
+        </div>
+      </div>
+      <!-- /component -->
+
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn btn--red" id="play">▶ Play</button>
+    <button class="btn" id="queue">Queue all 4 types</button>
+    <button class="btn" id="stop">Stop</button>
+    <label class="pin"><input type="checkbox" id="pin"> Stay on screen</label>
+    <ol class="phases" id="phases" aria-label="Timeline"></ol>
+  </div>
+</section>
+
+<style>
+.desk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px;margin-top:20px;align-items:start}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:20px}
+.card h2{font-size:24px;font-weight:700}
+.card>p{margin:4px 0 16px;color:var(--muted);font-size:15px}
+.card h3{font-size:18px;font-weight:700;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+.field{display:grid;gap:6px;margin-bottom:14px}
+.field>span{font-size:14px;color:var(--silver)}
+.field output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=text],select{font:16px Barlow,sans-serif;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#0c0c0f;color:var(--ink);width:100%}
+input[type=range]{width:100%;accent-color:var(--red);min-height:28px}
+input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-radius:10px;background:#0c0c0f;padding:4px;cursor:pointer;flex:none}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg label{flex:1;position:relative}
+.seg span{display:grid;place-items:center;min-height:44px;font:600 15px 'Barlow Semi Condensed',sans-serif;color:var(--muted);cursor:pointer}
+.seg input:checked+span{background:color-mix(in oklab,var(--red) 35%,#1c1c21);color:#fff}
+.seg label+label{border-left:1px solid var(--line)}
+.slot{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.slot__thumb{width:64px;height:64px;border-radius:50%;background:#0c0c0f center/cover no-repeat;border:1px solid var(--line)}
+.slot b{display:block;font-family:'Barlow Semi Condensed',sans-serif;font-size:18px}
+.slot small{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}
+.slot__btns{display:flex;flex-wrap:wrap;gap:8px}
+.slot label{position:relative}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.types{display:grid;gap:10px}
+.type{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;align-items:end}
+.type .field{margin:0}
+.note{font-size:13px;color:var(--muted);margin:12px 0 0}
+.colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.swatch{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--silver)}
+.swatch small{display:block;font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+</style>
+<div class="desk">
+  <section class="card">
+    <h2>The event</h2>
+    <p>What Streamer.bot sends for each achievement. Sample names below.</p>
+    <label class="field"><span>Achievement type</span><select id="type"></select></label>
+    <label class="field"><span>Username</span><input type="text" id="user" value="PixelPilot42"></label>
+    <label class="field"><span>Achievement</span><input type="text" id="title" value="Night Owl: 10 late-night streams"></label>
+    <label class="field"><span>Label override (blank uses the type's headline)</span><input type="text" id="label" value=""></label>
+    <div class="row">
+      <label class="field"><span>Hold <output id="holdOut">2.6 s</output></span><input type="range" id="hold" min="1" max="8" step="0.1" value="2.6"></label>
+      <label class="field"><span>Speed <output id="speedOut">1×</output></span><input type="range" id="speed" min="0.25" max="2" step="0.05" value="1"></label>
+    </div>
+    <div class="slot" data-slot="avatar">
+      <div class="slot__thumb"></div>
+      <div>
+        <b>Profile picture</b>
+        <small data-info>Initials from the username</small>
+        <div class="slot__btns">
+          <label class="btn">Choose image<input class="vh" type="file" accept="image/*"></label>
+          <button class="btn" data-reset>Clear</button>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <section class="card">
+    <h2>The coin</h2>
+    <p>Where the coin lands, how it bounces, and its glow arcs.</p>
+    <div class="field"><span>Placement</span>
+      <div class="seg" role="radiogroup" aria-label="Placement">
+        <label><input class="vh" type="radio" name="place" value="left" checked><span>Left</span></label>
+        <label><input class="vh" type="radio" name="place" value="center"><span>Center</span></label>
+        <label><input class="vh" type="radio" name="place" value="right"><span>Right</span></label>
+      </div>
+    </div>
+    <label class="field"><span>Bounce <output id="bounceOut">1</output></span><input type="range" id="bounce" min="0" max="2" step="0.1" value="1"></label>
+    <div class="row">
+      <label class="field"><span>Arcs <output id="arcCountOut">2</output></span><input type="range" id="arcCount" min="1" max="6" step="1" value="2"></label>
+      <label class="field"><span>Arc length <output id="arcLenOut">40%</output></span><input type="range" id="arcLen" min="0.1" max="0.9" step="0.05" value="0.4"></label>
+    </div>
+    <div class="row">
+      <label class="field"><span>One turn every <output id="arcSpeedOut">3.2 s</output></span><input type="range" id="arcSpeed" min="0.4" max="10" step="0.1" value="3.2"></label>
+      <label class="field"><span>Direction</span>
+        <select id="arcDir"><option value="cw">Clockwise</option><option value="ccw">Counter-clockwise</option><option value="still">Still</option></select></label>
+    </div>
+    <div class="slot" data-slot="front">
+      <div class="slot__thumb"></div>
+      <div>
+        <b>Coin front</b>
+        <small data-info>Default trophy</small>
+        <div class="slot__btns">
+          <label class="btn">Choose image<input class="vh" type="file" accept="image/*"></label>
+          <button class="btn" data-reset>Use default</button>
+        </div>
+      </div>
+    </div>
+    <div class="slot" data-slot="back">
+      <div class="slot__thumb"></div>
+      <div>
+        <b>Coin back</b>
+        <small data-info>Default star</small>
+        <div class="slot__btns">
+          <label class="btn">Choose image<input class="vh" type="file" accept="image/*"></label>
+          <button class="btn" data-reset>Use default</button>
+        </div>
+      </div>
+    </div>
+    <p class="note">Images are shrunk to 512 px and saved as WebP, the same step the style picker does before sending to Streamer.bot. An animated GIF keeps its first frame.</p>
+  </section>
+
+  <section class="card">
+    <h2>The panel</h2>
+    <p>Straight from osw-panels. Changes show live; Stay on screen helps while styling.</p>
+    <label class="field"><span>Start from a library preset</span><select id="preset"></select></label>
+    <div class="row">
+      <label class="field"><span>Shape</span><select id="shape"></select></label>
+      <label class="field"><span>Skin</span><select id="skin"></select></label>
+    </div>
+    <div class="row">
+      <label class="field"><span>Texture</span><select id="texture"></select></label>
+      <label class="field"><span>Effect</span><select id="effect"></select></label>
+    </div>
+    <label class="field"><span>Texture strength <output id="texOpOut">default</output></span><input type="range" id="texOp" min="0" max="1" step="0.05" value="0.4"></label>
+
+    <h3>Achievement types</h3>
+    <div class="types" id="types"></div>
+    <p class="note">Each type is an entry in look.alerts, the same structure the Info Panel uses for its alert kinds, so its bursts list is ready for your particle designs.</p>
+    <label class="field" style="margin-top:14px"><span>Preview background</span>
+      <select id="bg"><option value="scene">Stream scene</option><option value="checker">Transparent</option><option value="green">Green screen</option></select>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2>The text</h2>
+    <p>Font, colors and layout. These are the same keys the style picker's "Font &amp; text" section already saves.</p>
+    <label class="field"><span>Font</span><select id="font"></select></label>
+    <div class="row">
+      <label class="field"><span>Text size <output id="fontScaleOut">100%</output></span><input type="range" id="fontScale" min="0.5" max="2" step="0.05" value="1"></label>
+      <label class="field"><span>Weight</span><select id="weight"><option>400</option><option>500</option><option>600</option><option selected>700</option><option>800</option><option>900</option></select></label>
+    </div>
+    <div class="colors">
+      <label class="swatch"><input type="color" id="cText" value="#f4f5f7"><span>Title<small>text</small></span></label>
+      <label class="swatch"><input type="color" id="cDim" value="#c9ccd3"><span>Username<small>textDim</small></span></label>
+      <label class="swatch"><input type="color" id="cLabel" value="#ff8a8f"><span>Label<small id="cLabelNote">type color</small></span></label>
+    </div>
+    <label class="pin"><input type="checkbox" id="labelAccent" checked> Label follows the achievement type's color</label>
+    <div class="row">
+      <label class="field"><span>Outline <output id="strokeOut">0 px</output></span><input type="range" id="stroke" min="0" max="4" step="0.5" value="0"></label>
+      <label class="field"><span>Outline color</span><input type="color" id="strokeColor" value="#000000"></label>
+    </div>
+    <label class="field"><span>Shadow</span>
+      <select id="shadow">
+        <option value="none">None</option>
+        <option value="0 2px 4px rgba(0,0,0,.8)" selected>Soft drop</option>
+        <option value="0 0 6px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.6)">Dark glow</option>
+        <option value="0 0 8px var(--osw-accent)">Accent glow</option>
+      </select>
+    </label>
+
+    <h3>Layout</h3>
+    <label class="pin"><input type="checkbox" id="txtFill" checked> Grow the title to fill empty space</label>
+    <label class="field"><span>Largest title size <output id="txtGrowOut">1.6×</output></span><input type="range" id="txtGrow" min="1" max="2.5" step="0.1" value="1.6"></label>
+    <div class="field"><span>Space left over</span>
+      <div class="seg" role="radiogroup" aria-label="Space left over">
+        <label><input class="vh" type="radio" name="txtAlign" value="center" checked><span>Center the text</span></label>
+        <label><input class="vh" type="radio" name="txtAlign" value="coin"><span>Keep by the coin</span></label>
+      </div>
+    </div>
+    <label class="field"><span>Margin from the far end <output id="txtMarginOut">16 px</output></span><input type="range" id="txtMargin" min="0" max="120" step="2" value="16"></label>
+    <p class="note">Part of the look. The far end's safe edge is measured from the panel's real shape, so slants and curves are respected before the margin is added.</p>
+  </section>
+</div>
+
+<style>
+.payloads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:20px}
+.payloads h3{margin-top:0;padding-top:0;border-top:0;font-size:20px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+pre{overflow-x:auto;margin:0;background:#0c0c0f;border:1px solid var(--line);border-radius:10px;padding:14px;font:14px/1.5 ui-monospace,Consolas,monospace;color:#d9dbe0;max-height:520px}
+.copy{min-height:36px;font-size:14px;padding:0 12px}
+</style>
+<section class="payloads">
+  <div class="card">
+    <h3>Event payload <button class="btn copy" data-copy="evtPre">Copy</button></h3>
+    <pre id="evtPre"></pre>
+  </div>
+  <div class="card">
+    <h3>look.json <button class="btn copy" data-copy="lookPre">Copy</button></h3>
+    <pre id="lookPre"></pre>
+  </div>
+</section>
+
+</div>
+
+<script src="osw-panels.js"></script>
+<script>
+/* =====================================================================
+   [LIBRARY] OSWAchievement
+   ---------------------------------------------------------------------
+   setLook(root, look)        once, from look.json (merges, like apply())
+   play(root, event)          one reveal; returns a Promise
+   enqueue(root, event)       play after any current/queued one
+   stop(root)                 cancel current + queued
+   release(root)              end a hold: "manual" hold early
+
+   look = {                                  (flat, like every look.json)
+     shape, skin, texture, effect, accent,   any OSWPanels.apply() keys...
+     font, fontIsGoogle, weight, fontScale,  ...including the text ones
+     text, textDim, strokeWidth, strokeColor, textShadow,
+     labelColor: "accent" | "#hex",          this widget's own keys:
+     coin:   { placement: "left"|"center"|"right", bounce: 0-2,
+               arcs: { count, length, speed, direction }, front, back },
+     layout: { fill, maxGrow, align: "center"|"coin", margin },
+     alerts: { default: {...}, standard: { color, headline }, ... }
+   }
+   event = { type, user, title, label, avatar, hold (ms or "manual"), speed }
+
+   The timeline uses the Web Animations API: el.animate(keyframes, options)
+   returns an Animation whose .finished is a Promise, so the sequence reads
+   top to bottom with await, and the hold time can change per alert.
+   ===================================================================== */
+const OSWAchievement = (() => {
+  // Register the glitter skin with the library's catalog so apply() accepts it.
+  // (When it moves into osw-panels.js this line becomes part of SKINS.)
+  if (!OSWPanels.SKINS.includes('glitter')) OSWPanels.SKINS.push('glitter');
+
+  // Phase lengths in ms, measured from the 6 s Blender render (20 ms frames).
+  // coinIn is longer than 0.1 so the bounce has room to read.
+  const T = { coinIn: 1000, open: 520, flip: 600, textIn: 500, flipBack: 600, textOut: 300, close: 450, coinOut: 550 };
+  const PHASES = ['Coin in', 'Open', 'Reveal', 'Text', 'Hold', 'Flip back', 'Close', 'Coin out'];
+  const EASE = {
+    out:   'cubic-bezier(.22,1,.36,1)',
+    in:    'cubic-bezier(.55,0,1,.45)',
+    inOut: 'cubic-bezier(.65,0,.35,1)'
+  };
+  // The kinds this widget has, for the style picker's Alerts tab
+  // (same idea as the Info Panel's ALERT_KINDS)
+  const TYPES = [
+    { id: 'standard',   label: 'Standard' },
+    { id: 'multiplier', label: 'Multiplier' },
+    { id: 'hype-train', label: 'Hype Train' },
+    { id: 'exclusive',  label: 'Exclusive' }
+  ];
+  // v0.4: the look is FLAT, like every widget's look.json. Everything that
+  // isn't one of OWN_KEYS is a normal OSWPanels.apply() style (shape, skin,
+  // colors, fonts...), so the picker's existing tabs edit it unchanged.
+  // apply() ignores keys it doesn't know, so the widget's own keys can sit
+  // in the same object.
+  const OWN_KEYS = ['coin', 'layout', 'alerts', 'labelColor'];
+  const DEFAULT_LOOK = {
+    // ---- panel + text: library keys ----
+    shape: 'pill', skin: 'glitter', texture: 'none', effect: 'none', accent: '#e01b24',
+    font: 'Barlow Semi Condensed', fontIsGoogle: true, weight: 700,
+    text: '#f4f5f7', textDim: '#c9ccd3', textShadow: '0 2px 4px rgba(0,0,0,.8)',
+    // ---- this widget's own keys ----
+    labelColor: 'accent',          // "accent" = the type color, lightened; or any color
+    coin: { placement: 'left', bounce: 1, arcs: { count: 2, length: 0.4, speed: 3.2, direction: 'cw' }, front: null, back: null },
+    // (was "text" in v0.3, renamed: the library already uses `text` for the text color)
+    // fill: grow the title into empty space. maxGrow: largest size, as a
+    // multiple of the normal size. align: "center" splits leftover space
+    // evenly, "coin" keeps the text against the coin. margin: px kept clear
+    // at the far end, on top of the shape's own safe area.
+    layout: { fill: true, maxGrow: 1.6, align: 'center', margin: 16 },
+    alerts: {
+      default:      { bursts: [], headline: 'Achievement Unlocked' },   // no particles until we add yours
+      standard:     { color: '#e01b24' },
+      multiplier:   { color: '#ffb020', headline: 'Multiplier Achievement' },
+      'hype-train': { color: '#9147ff', headline: 'Hype Train Achievement' },
+      exclusive:    { color: '#d7dbe3', headline: 'Exclusive Achievement' }
+    }
+  };
+
+  const looks = new WeakMap();     // root -> current look
+  const chains = new WeakMap();    // root -> promise of the last queued job
+  const tokens = new WeakMap();    // root -> number; bumping it cancels
+  const current = new WeakMap();   // root -> the event on screen (for live recolor)
+  const releases = new WeakMap();  // root -> function that ends a manual hold
+  const known = new Set();         // every root set up, for re-fitting when fonts arrive
+
+  // A Google font downloads AFTER the look is applied, and it's a different
+  // width than the fallback font, so re-fit any alert on screen when it lands.
+  document.fonts.addEventListener('loadingdone', () => known.forEach(r => { if (current.has(r)) layoutText(r); }));
+
+  // ---------- default art (generated SVG, so it follows the type color) ----------
+  const safeColor = (c, fb = '#e01b24') => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : fb;
+  const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+  const svgUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || 0));
+
+  function starPoints(cx, cy, R, r) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r : R;
+      pts.push((cx + Math.cos(a) * rad).toFixed(1) + ',' + (cy + Math.sin(a) * rad).toFixed(1));
+    }
+    return pts.join(' ');
+  }
+
+  function defaultCoin(kind, color) {
+    const a = safeColor(color);
+    const trophy =
+      `<g fill="none" stroke="url(#s)" stroke-width="7" stroke-linecap="round">
+         <path d="M68 66H52c0 20 8 30 22 32"/><path d="M132 66h16c0 20-8 30-22 32"/></g>
+       <path d="M66 56h68v22c0 26-15 42-34 46-19-4-34-20-34-46z" fill="url(#s)"/>
+       <path d="M93 122h14v16H93z" fill="url(#s)"/>
+       <path d="M78 138h44l5 14H73z" fill="url(#s)"/>
+       <polygon points="${starPoints(100, 84, 13, 5.5)}" fill="${a}"/>`;
+    const star = `<polygon points="${starPoints(100, 102, 48, 20)}" fill="url(#s)" stroke="${a}" stroke-width="3" stroke-linejoin="round"/>`;
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fbfbfd"/><stop offset=".42" stop-color="#9ea1aa"/>
+          <stop offset=".58" stop-color="#e3e5ea"/><stop offset="1" stop-color="#5d6069"/></linearGradient>
+        <radialGradient id="m" cx=".5" cy=".35" r=".7">
+          <stop offset="0" stop-color="#34343b"/><stop offset=".65" stop-color="#151518"/><stop offset="1" stop-color="#08080a"/></radialGradient>
+      </defs>
+      <circle cx="100" cy="100" r="99" fill="url(#s)"/>
+      <circle cx="100" cy="100" r="92" fill="${a}"/>
+      <circle cx="100" cy="100" r="86" fill="url(#m)"/>
+      <circle cx="100" cy="100" r="79" fill="none" stroke="#c9ccd3" stroke-opacity=".35" stroke-width="2" stroke-dasharray="1.5 4.5"/>
+      ${kind === 'back' ? star : trophy}
+    </svg>`);
+  }
+
+  // Fallback avatar: initials on a color gradient. "PixelPilot42" -> "PP"
+  function initialsAvatar(name, color) {
+    const caps = (name || '').match(/\p{Lu}/gu) || [];
+    const letters = (caps.length ? caps.slice(0, 2).join('') : (name || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 1).toUpperCase()) || '?';
+    return svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="${safeColor(color)}"/><stop offset="1" stop-color="#16161a"/></linearGradient></defs>
+      <rect width="200" height="200" fill="url(#g)"/>
+      <text x="100" y="100" dy=".35em" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="84" fill="#fff">${esc(letters)}</text>
+    </svg>`);
+  }
+
+  // Arcs as a conic-gradient: `count` segments spaced evenly, each `length`
+  // of its slot, fading accent -> white-hot -> accent. Between segments the
+  // color stops go transparent -> transparent, so nothing is drawn there.
+  function arcGradient(count, length) {
+    const n = Math.round(clamp(count, 1, 12)), slot = 360 / n, len = slot * clamp(length, 0.05, 0.95);
+    const stops = [];
+    for (let i = 0; i < n; i++) {
+      const a = i * slot, f = x => (a + len * x).toFixed(2) + 'deg';
+      stops.push(`transparent ${f(0)}`, `var(--ach-accent) ${f(.12)}`, `var(--ach-hot) ${f(.5)}`, `var(--ach-accent) ${f(.88)}`, `transparent ${f(1)}`);
+    }
+    return `conic-gradient(from 20deg, ${stops.join(', ')}, transparent 360deg)`;
+  }
+
+  // ---------- helpers ----------
+  const cssUrl = src => `url("${String(src).replace(/"/g, '%22')}")`;
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // fill:'forwards' keeps the end state after an animation finishes
+  const run = (el, frames, opts) => el.animate(frames, { fill: 'forwards', ...opts }).finished;
+
+  function parts(root) {
+    const q = s => root.querySelector(s);
+    return {
+      bar: q('.osw-ach__bar'), medal: q('.osw-medal'),
+      front: q('.osw-medal__face--front'), back: q('.osw-medal__face--back'),
+      avatar: q('.osw-medal__face--avatar'), avatarImg: q('.osw-medal__face--avatar img'),
+      arcs: q('.osw-medal__arcs'), spinner: q('.osw-medal__arcs i'),
+      label: q('.osw-ach__main .osw-ach__label'), title: q('.osw-ach__title'),
+      users: [...root.querySelectorAll('.osw-ach__user')],
+      blocks: [...root.querySelectorAll('.osw-ach__text')]
+    };
+  }
+
+  // Cancel our own script animations so everything snaps back to the CSS
+  // starting state. CSS animations (glitter twinkle, arc spin, library
+  // effects) keep running.
+  function reset(root) {
+    root.getAnimations({ subtree: true }).forEach(a => { if (!(a instanceof CSSAnimation)) a.cancel(); });
+    parts(root).medal.style.translate = '';
+  }
+
+  // ---------- text layout ----------
+  // How far text must stay from each END of the panel, for this shape.
+  // The library already knows how to measure that: updateSafeArea() scans
+  // the shape that's really drawn (slants, curves, frame) and returns the
+  // largest safe box as insets. The bar normally has measuring turned off
+  // (data-osw-safe="off") because its width animates; here we switch it on
+  // for one measurement at full width, then off again.
+  function farInsets(p, W, H) {
+    const bar = p.bar;
+    const keepWidth = bar.style.width;
+    bar.style.width = W + 'px';                 // (a running width animation wins anyway, also at W)
+    bar.dataset.oswSafe = 'on';
+    const s = OSWPanels.updateSafeArea(bar);
+    bar.dataset.oswSafe = 'off';
+    bar.style.width = keepWidth;
+    const fallback = H * 0.36;
+    return s ? { l: s.l, r: s.r } : { l: fallback, r: fallback };
+  }
+
+  const shown = el => !el.hidden && getComputedStyle(el).display !== 'none';
+
+  // Lay out every visible text block for the alert on screen:
+  //   1. far edge = safe inset + margin
+  //   2. grow the block's "hero" line (title; username on center's right
+  //      side) 1px at a time until it no longer fits, then step back
+  //   3. if it's still too long at normal size, shrink it (down to 55%)
+  //   4. split what's left over, so the group sits centred in its area
+  function layoutText(root) {
+    const look = looks.get(root), p = parts(root);
+    const W = root.clientWidth, H = root.clientHeight, t = look.layout;
+    const far = farInsets(p, W, H), m = clamp(t.margin, 0, 300);
+    root.style.setProperty('--ach-far-l', Math.round(far.l + m) + 'px');
+    root.style.setProperty('--ach-far-r', Math.round(far.r + m) + 'px');
+
+    p.blocks.forEach(blk => { blk.style.paddingLeft = blk.style.paddingRight = ''; });
+    p.blocks.filter(shown).forEach(blk => {
+      const isSide = blk.classList.contains('osw-ach__side');
+      const hero = blk.querySelector(isSide ? '.osw-ach__user' : '.osw-ach__title');
+      const lines = [...blk.children].filter(shown);
+      if (!hero || !shown(hero)) return;
+
+      // Height of the whole group of lines (they're stacked with a gap)
+      const gap = parseFloat(getComputedStyle(blk).rowGap) || 0;
+      const groupH = () => lines.reduce((h, l) => h + l.offsetHeight, 0) + gap * (lines.length - 1);
+      const roomH = H * 0.84;
+      // "Doesn't fit": wider than its block, more lines than allowed (center
+      // wraps to 2), or the group taller than the panel's inside.
+      // The line-count test only runs when the hero may wrap, and allows half
+      // a line of slack: many fonts draw a pixel or two outside their line
+      // box (their ascent is taller than line-height), which isn't a 3rd line.
+      const wraps = getComputedStyle(hero).whiteSpace !== 'nowrap';
+      const tooManyLines = () => wraps && hero.scrollHeight > hero.clientHeight + parseFloat(getComputedStyle(hero).fontSize) * 0.5;
+      // Width is strict: even a fraction of a pixel over makes the browser draw "…".
+      const over = () => hero.scrollWidth > hero.clientWidth || tooManyLines() || groupH() > roomH;
+
+      // The other lines (label, username) never grow, but they shrink if
+      // their side is narrow (center placement), down to 60%. Done first,
+      // because the hero's height limit depends on their size.
+      lines.filter(l => l !== hero).forEach(l => {
+        l.style.fontSize = '';
+        let s = parseFloat(getComputedStyle(l).fontSize);
+        const floor = s * 0.6;
+        while (l.scrollWidth > l.clientWidth + 1 && s > floor) l.style.fontSize = (--s) + 'px';
+      });
+
+      hero.style.fontSize = '';
+      const base = parseFloat(getComputedStyle(hero).fontSize);
+      let size = base;
+      if (t.fill) {
+        const max = base * clamp(t.maxGrow, 1, 3);
+        while (size + 1 <= max) {
+          hero.style.fontSize = (size + 1) + 'px';
+          if (over()) { hero.style.fontSize = size + 'px'; break; }
+          size++;
+        }
+      }
+      const min = base * 0.55;
+      while (over() && size > min) hero.style.fontSize = (--size) + 'px';
+
+      // Leftover space: half of it goes on the coin side, which pushes the
+      // group to the middle of its area. (Lines still share one edge.)
+      if (t.align === 'center') {
+        const widest = Math.max(...lines.map(l => l.offsetWidth));
+        const spare = blk.clientWidth - widest;
+        if (spare > 2) {
+          const towardCoinIsLeft = isSide || look.coin.placement === 'left';
+          blk.style[towardCoinIsLeft ? 'paddingLeft' : 'paddingRight'] = Math.floor(spare / 2) + 'px';
+        }
+      }
+    });
+  }
+
+  // ---------- look ----------
+  // The library part of a look: everything except this widget's own keys.
+  const panelStyle = look => Object.fromEntries(Object.entries(look).filter(([k]) => !OWN_KEYS.includes(k)));
+
+  // Copy the text tokens from the panel (where apply() and the skin set them)
+  // to the component's root, where the text can inherit them. Computed values
+  // are used, so a skin's own defaults come along too, and something like
+  // "0 0 8px var(--osw-accent)" arrives with the real color filled in.
+  const TEXT_TOKENS = ['--osw-font', '--osw-text', '--osw-text-dim', '--osw-weight', '--osw-stroke-w',
+    '--osw-stroke-color', '--osw-text-shadow', '--osw-font-scale'];
+  function syncTextTokens(root) {
+    // Clear our copies FIRST. The panel sits inside the root, and custom
+    // properties inherit downward, so a token the panel doesn't set itself
+    // (like --osw-font-scale) would otherwise be inherited from our own old
+    // copy, read back, and copied again: a loop that can never reset.
+    TEXT_TOKENS.forEach(t => root.style.removeProperty(t));
+    const cs = getComputedStyle(parts(root).bar);   // read after clearing: styles recompute on access
+    TEXT_TOKENS.forEach(t => {
+      const v = cs.getPropertyValue(t).trim();
+      if (v) root.style.setProperty(t, v); else root.style.removeProperty(t);
+    });
+    const lc = looks.get(root)?.labelColor;
+    if (lc && lc !== 'accent') root.style.setProperty('--ach-label-color', lc);
+    else root.style.removeProperty('--ach-label-color');
+  }
+
+  function setLook(root, look = {}) {
+    const first = !looks.get(root);
+    const cur = looks.get(root) || structuredClone(DEFAULT_LOOK);
+    look = { ...look };
+    // Saves from v0.2/0.3 of this prototype: { panel: {...}, text: {layout} }
+    if (look.panel) { Object.assign(look, look.panel); delete look.panel; }
+    if (look.text && typeof look.text === 'object') { look.layout = look.text; delete look.text; }
+
+    // Library keys: merge; null removes a setting (back to the skin's default)
+    const style = panelStyle(look);
+    Object.entries(style).forEach(([k, v]) => { if (v === null) delete cur[k]; else cur[k] = v; });
+    if (look.coin) {
+      const { arcs, ...rest } = look.coin;
+      Object.assign(cur.coin, rest);
+      if (arcs) Object.assign(cur.coin.arcs, arcs);
+    }
+    if (look.layout) Object.assign(cur.layout, look.layout);
+    if ('labelColor' in look) cur.labelColor = look.labelColor || 'accent';
+    if (look.alerts) cur.alerts = look.alerts;      // replaced whole: it's one table
+    looks.set(root, cur);
+    known.add(root);
+    const p = parts(root);
+
+    // The panel. Two ways to apply, like integration rule 5 says:
+    //  - the design changed (shape, skin, texture, effect...): apply the whole
+    //    look "fresh", so nothing from the old design is left behind;
+    //  - only tokens changed (colors, font, weight, outline...): MERGE just
+    //    those, so a running effect like embers doesn't restart on every tick.
+    const AXES = ['preset', 'shape', 'skin', 'texture', 'texturePalette', 'textureColors', 'effect', 'effectOptions', 'motion', 'iconShape', 'iconPosition'];
+    const accent = colorFor(cur, current.get(root));
+    if (first || AXES.some(k => k in style)) {
+      OSWPanels.apply(p.bar, { ...panelStyle(cur), accent }, { fresh: true });
+    } else if (Object.keys(style).length) {
+      OSWPanels.apply(p.bar, { ...style, accent });
+    }
+
+    // Placement only changes classes; positions are worked out at play time
+    root.classList.remove('osw-ach--left', 'osw-ach--center', 'osw-ach--right');
+    root.classList.add('osw-ach--' + (['left', 'center', 'right'].includes(cur.coin.placement) ? cur.coin.placement : 'left'));
+
+    // Arcs: pattern, speed, direction. Speed is "seconds per turn".
+    const A = cur.coin.arcs;
+    p.spinner.style.background = arcGradient(A.count, A.length);
+    root.style.setProperty('--ach-arc-turn', clamp(A.speed, 0.2, 60) + 's');
+    p.spinner.style.animationDirection = A.direction === 'ccw' ? 'reverse' : 'normal';
+    p.spinner.style.animationPlayState = A.direction === 'still' ? 'paused' : 'running';
+
+    paint(root);
+    // An alert on screen (e.g. held for styling)? Re-fit its text to the new look.
+    if (current.has(root)) layoutText(root);
+    return cur;
+  }
+
+  // The color for an event: its type's color, else the look's accent.
+  function styleFor(look, ev) { return OSWPanels.resolveAlert(look.alerts, ev && ev.type); }
+  function colorFor(look, ev) {
+    const c = styleFor(look, ev).color;
+    return safeColor(c, safeColor(look.accent));       // "platform"/"theme"/missing -> accent
+  }
+
+  // Apply color, coin art and labels for the event on screen (or a neutral
+  // preview). Called by play() and whenever the look changes, so color edits
+  // show live while an alert is held.
+  function paint(root) {
+    const look = looks.get(root); if (!look) return;
+    const ev = current.get(root);
+    const st = styleFor(look, ev), color = colorFor(look, ev), p = parts(root);
+    root.style.setProperty('--ach-accent', color);
+    OSWPanels.apply(p.bar, { accent: color });
+    syncTextTokens(root);
+    // Coin art: a type can bring its own coin; else the look's; else the default
+    p.front.style.backgroundImage = cssUrl(st.front || look.coin.front || defaultCoin('front', color));
+    p.back.style.backgroundImage = cssUrl(st.back || look.coin.back || defaultCoin('back', color));
+    if (ev) {
+      p.label.textContent = ev.label || st.headline || 'Achievement Unlocked';
+      if (!ev.avatar) p.avatarImg.src = initialsAvatar(ev.user, color);
+    }
+  }
+
+  // ---------- the timeline ----------
+  // Flip: old face turns edge-on (0 -> 90deg), then the new face turns in (-90 -> 0)
+  async function flip(from, to, dur) {
+    await run(from, [{ transform: 'rotateY(0deg)' }, { transform: 'rotateY(90deg)' }], { duration: dur / 2, easing: EASE.in });
+    await run(to, [{ transform: 'rotateY(-90deg)' }, { transform: 'rotateY(0deg)' }], { duration: dur / 2, easing: EASE.out });
+  }
+
+  // Arcs flare during a flip: brighter, bigger, and the CSS spin sped up.
+  // A CSS animation is a real Animation object too, so we can change its rate.
+  function flare(p, dur, settle) {
+    run(p.arcs, [{ scale: 1 }, { opacity: 1, scale: 1.16, offset: .35 }, { opacity: settle, scale: 1 }], { duration: dur, easing: 'ease-out' });
+    const spin = p.spinner.getAnimations()[0];
+    if (spin) { spin.updatePlaybackRate(5); setTimeout(() => spin.updatePlaybackRate(1), dur); }
+  }
+
+  // Bounce keyframes. b = 0 is a plain grow; 1 is the default; 2 is rubbery.
+  // Each keyframe's own `easing` shapes the move to the NEXT keyframe:
+  // fast out of the start, then soft turns at every overshoot.
+  function bounceIn(b) {
+    const k = (s, r, offset, easing = 'ease-in-out') => ({ scale: s, rotate: r + 'deg', offset, easing });
+    return [
+      k(0, -30, 0, 'cubic-bezier(.2,.9,.3,1)'),
+      k(1 + .32 * b, 10 * b, .38),
+      k(1 - .16 * b, -5 * b, .58),
+      k(1 + .07 * b, 2 * b, .76),
+      k(1 - .025 * b, 0, .9, 'ease-out'),
+      k(1, 0, 1)
+    ];
+  }
+
+  async function play(root, event = {}) {
+    const o = { type: 'standard', label: '', title: '', user: '', avatar: null, hold: 2600, speed: 1, onPhase: () => {}, ...event };
+    // Cancellation: stop() bumps the token; after each step we check it
+    const now = () => tokens.get(root) || 0;
+    const tok = now();
+    const alive = () => now() === tok;
+    const d = ms => ms / Math.max(0.1, o.speed);
+    const phase = i => o.onPhase(i, PHASES[i]);
+    const p = parts(root);
+    const look = looks.get(root) || setLook(root);
+    const coin = look.coin, b = clamp(coin.bounce, 0, 2);
+
+    reset(root);
+    current.set(root, o);
+    await document.fonts.ready;   // measure text with the real font
+
+    // Content. textContent (never innerHTML): names come from chat.
+    p.title.textContent = o.title;
+    p.users.forEach(u => { u.textContent = o.user; u.hidden = !o.user; });
+    root.querySelector('.osw-ach__by').hidden = !o.user;
+    if (o.avatar) p.avatarImg.src = o.avatar;
+    paint(root);                               // color, coins, label, initials
+    p.bar.style.opacity = '';
+    layoutText(root);                          // far edges, fill, centring
+
+    // Geometry: the coin starts centred, then goes to its seat
+    const W = root.clientWidth, H = root.clientHeight, C = p.medal.offsetWidth;
+    const centerX = (W - C) / 2;
+    const seatX = { left: (H - C) / 2, right: W - (H + C) / 2, center: centerX }[coin.placement] ?? (H - C) / 2;
+    p.medal.style.translate = `${centerX}px 0`;
+    // With bounce, the open overshoots a little (y2 > 1 in the curve = goes past the end)
+    const openEase = b > 0 ? `cubic-bezier(.5,0,.25,${(1 + .3 * b).toFixed(2)})` : EASE.inOut;
+
+    // 1) coin bounces in at the centre
+    phase(0);
+    await run(p.medal, bounceIn(b), { duration: d(T.coinIn), easing: 'linear' });
+    if (!alive()) return;
+
+    // 2) panel grows out of the coin while the coin goes to its seat
+    phase(1);
+    await Promise.all([
+      run(p.bar, [{ width: C + 'px' }, { width: W + 'px' }], { duration: d(T.open), easing: openEase }),
+      run(p.medal, [{ translate: `${centerX}px 0` }, { translate: `${seatX}px 0` }], { duration: d(T.open), easing: openEase })
+    ]);
+    if (!alive()) return;
+
+    // 3) flip: front coin -> profile picture. At the reveal, the library's
+    //    playAlert() flares the panel's effect and plays the type's bursts.
+    phase(2);
+    flare(p, d(T.flip * 1.8), 0.9);
+    await flip(p.front, p.avatar, d(T.flip));
+    if (!alive()) return;
+    OSWPanels.playAlert(p.bar, styleFor(look, o));
+
+    // 4) text lines slide in one after another, out of the coin's side
+    phase(3);
+    const lines = [];
+    p.blocks.forEach(blk => {
+      if (getComputedStyle(blk).display === 'none') return;
+      const fromRight = blk.classList.contains('osw-ach__main') && coin.placement !== 'left';
+      [...blk.children].filter(l => !l.hidden && getComputedStyle(l).display !== 'none')
+        .forEach(l => lines.push({ l, fromRight }));
+    });
+    await Promise.all(lines.map(({ l, fromRight }, i) =>
+      run(l, [{ opacity: 0, translate: (fromRight ? 24 : -24) + 'px 0', clipPath: fromRight ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)' },
+              { opacity: 1, translate: '0 0', clipPath: 'inset(0 0% 0 0%)' }],
+        { duration: d(T.textIn), delay: d(i * 110), easing: EASE.out })));
+    if (!alive()) return;
+
+    // 5) hold: real seconds (speed doesn't change it), or "manual" until release()
+    phase(4);
+    if (o.hold === 'manual') await new Promise(r => releases.set(root, r));
+    else await wait(o.hold);
+    releases.delete(root);
+    if (!alive()) return;
+
+    // 6) flip: profile picture -> back coin
+    phase(5);
+    flare(p, d(T.flipBack * 1.8), 0.9);
+    await flip(p.avatar, p.back, d(T.flipBack));
+    if (!alive()) return;
+
+    // 7) text out, panel shrinks back into the coin, coin returns to centre
+    phase(6);
+    await Promise.all(lines.map(({ l }) => run(l, [{ opacity: 1 }, { opacity: 0 }], { duration: d(T.textOut) })));
+    await Promise.all([
+      run(p.bar, [{ width: W + 'px' }, { width: C + 'px' }], { duration: d(T.close), easing: EASE.inOut }),
+      run(p.medal, [{ translate: `${seatX}px 0` }, { translate: `${centerX}px 0` }], { duration: d(T.close), easing: EASE.inOut }),
+      run(p.arcs, [{ opacity: 0.9 }, { opacity: 0 }], { duration: d(T.close) })
+    ]);
+    if (!alive()) return;
+
+    // 8) coin pops out; the coin-sized panel behind it fades first
+    phase(7);
+    run(p.bar, [{ opacity: 1 }, { opacity: 0 }], { duration: d(160) });
+    await run(p.medal, [{ scale: 1, rotate: '0deg' }, { scale: 1 + .12 * Math.max(b, .5), rotate: '-6deg', offset: .3 }, { scale: 0, rotate: '30deg' }],
+      { duration: d(T.coinOut), easing: EASE.in });
+    current.delete(root);
+    phase(8);
+  }
+
+  // Alerts can arrive faster than they play. Each new one waits for the one
+  // before it: chain = chain.then(next).
+  function enqueue(root, event) {
+    const tok = tokens.get(root) || 0;
+    const prev = chains.get(root) || Promise.resolve();
+    const job = prev.then(() => (tokens.get(root) || 0) === tok ? play(root, event) : null);
+    chains.set(root, job.catch(err => { if (err?.name !== 'AbortError') console.error('[OSW Achievement]', err); }));
+    return job;
+  }
+
+  function stop(root) {
+    tokens.set(root, (tokens.get(root) || 0) + 1);   // every running/queued job sees a new token and quits
+    chains.set(root, Promise.resolve());
+    const r = releases.get(root); if (r) r();         // let a manual hold finish so play() can see it was stopped
+    current.delete(root);
+    reset(root);
+  }
+
+  function release(root) { const r = releases.get(root); if (r) r(); return !!r; }
+
+  return { setLook, play, enqueue, stop, release, defaultCoin, arcGradient, PHASES, TYPES, DEFAULT_LOOK, timing: T };
+})();
+
+/* =====================================================================
+   [TEST PAGE] controls, image import, payload readouts
+   ===================================================================== */
+{
+  const $ = s => document.querySelector(s);
+  const root = $('#ach');
+  const look = structuredClone(OSWAchievement.DEFAULT_LOOK);
+  const images = { front: null, back: null, avatar: null };   // data URLs
+  const sizes = {};
+  $('#libVer').textContent = 'v' + OSWPanels.VERSION;
+
+  // ---- Scale the 900px component to fit the monitor ----
+  const stage = $('#stage'), scaler = $('#scaler');
+  const fitStage = () => {
+    const s = Math.min(1, (stage.clientWidth - 32) / 900);
+    scaler.style.setProperty('--s', s);
+    stage.style.height = Math.max(170, Math.round(340 * s)) + 'px';
+  };
+  const stageRO = new ResizeObserver(fitStage);
+  stageRO.observe(stage);
+
+  // ---- Phase strip ----
+  const phaseList = $('#phases');
+  phaseList.innerHTML = OSWAchievement.PHASES.map(n => `<li>${n}</li>`).join('');
+  const chips = [...phaseList.children];
+  const showPhase = i => chips.forEach((c, k) => { c.classList.toggle('on', k === i); c.classList.toggle('done', k < i); });
+
+  // ---- Fill the selects from the library's own catalog ----
+  const opts = (sel, list, label = x => x) => { $(sel).innerHTML = list.map(v => `<option value="${v}">${label(v)}</option>`).join(''); };
+  const nice = s => s.replace(/(^|-)([a-z0-9])/g, (m, a, c) => (a ? ' ' : '') + c.toUpperCase());
+  opts('#type', OSWAchievement.TYPES.map(t => t.id), id => OSWAchievement.TYPES.find(t => t.id === id).label);
+  opts('#preset', [''].concat(Object.keys(OSWPanels.PRESETS)), v => v ? v : 'Choose…');
+  opts('#shape', OSWPanels.SHAPES, nice);
+  opts('#skin', OSWPanels.SKINS, nice);
+  opts('#texture', OSWPanels.TEXTURES, nice);
+  opts('#effect', ['none'].concat(OSWPanels.AMBIENT_EFFECTS), nice);
+  $('#shape').value = look.shape; $('#skin').value = look.skin;
+  $('#texture').value = look.texture; $('#effect').value = look.effect;
+
+  // ---- Fonts: a short list here; the real style picker has the full one
+  // (Windows fonts, fonts installed on the PC, Google Fonts by category).
+  // Value "g:Name" = Google font (downloaded), "s:Name" = system font.
+  const FONTS = {
+    'System': ['Segoe UI', 'Bahnschrift', 'Arial', 'Impact', 'Verdana'],
+    'Google': ['Barlow Semi Condensed', 'Rajdhani', 'Oswald', 'Bebas Neue', 'Teko', 'Orbitron', 'Russo One', 'Exo 2', 'Montserrat', 'Press Start 2P']
+  };
+  $('#font').innerHTML = '<option value="">Library default (Segoe UI)</option>' + Object.entries(FONTS).map(([g, list]) =>
+    `<optgroup label="${g}">${list.map(n => `<option value="${g === 'Google' ? 'g' : 's'}:${n}">${n}</option>`).join('')}</optgroup>`).join('');
+  $('#font').value = look.font ? (look.fontIsGoogle ? 'g:' : 's:') + look.font : '';
+
+  // ---- Achievement type editors (one row per type) ----
+  $('#types').innerHTML = OSWAchievement.TYPES.map(t => `
+    <div class="type" data-type="${t.id}">
+      <input type="color" aria-label="${t.label} color" value="${look.alerts[t.id].color}">
+      <label class="field"><span>${t.label}</span>
+        <input type="text" value="${look.alerts[t.id].headline || look.alerts.default.headline}"></label>
+    </div>`).join('');
+  document.querySelectorAll('.type').forEach(row => {
+    const id = row.dataset.type;
+    row.querySelector('input[type=color]').addEventListener('input', e => {
+      look.alerts[id] = { ...look.alerts[id], color: e.target.value }; pushLook({ alerts: look.alerts });
+    });
+    row.querySelector('input[type=text]').addEventListener('input', e => {
+      look.alerts[id] = { ...look.alerts[id], headline: e.target.value }; pushLook({ alerts: look.alerts });
+    });
+  });
+
+  // ---- Image import ----
+  // Browsers never reveal a picked file's real path, so we read the bytes,
+  // shrink them on a canvas, and keep the result as a data URL. In the real
+  // picker this data URL goes to Streamer.bot to be written to
+  // OSWData/<widget>/assets/, and look.json stores only the filename.
+  function prepareImage(file, max = 512) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const src = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * k);
+        c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(src);
+        const url = c.toDataURL('image/webp', 0.9);   // WebP keeps transparency and is small
+        resolve({ url, w: c.width, h: c.height, before: file.size, after: Math.round((url.length - url.indexOf(',') - 1) * 0.75) });
+      };
+      img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('Not an image this browser can read')); };
+      img.src = src;
+    });
+  }
+  const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+
+  const DEFAULT_INFO = { front: 'Default trophy', back: 'Default star', avatar: 'Initials from the username' };
+  const typeColor = () => look.alerts[$('#type').value]?.color || look.accent;
+  function renderSlots() {
+    document.querySelectorAll('.slot').forEach(slot => {
+      const key = slot.dataset.slot, img = images[key], sz = sizes[key];
+      let thumb = img;
+      if (!thumb && key !== 'avatar') thumb = OSWAchievement.defaultCoin(key, typeColor());
+      slot.querySelector('.slot__thumb').style.backgroundImage = thumb ? `url("${thumb}")` : '';
+      slot.querySelector('[data-info]').textContent = img && sz
+        ? `${sz.w}×${sz.h} · ${kb(sz.before)} → ${kb(sz.after)} WebP`
+        : DEFAULT_INFO[key];
+    });
+  }
+  document.querySelectorAll('.slot').forEach(slot => {
+    const key = slot.dataset.slot;
+    const info = slot.querySelector('[data-info]');
+    slot.querySelector('input[type=file]').addEventListener('change', async e => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const r = await prepareImage(file);
+        images[key] = r.url; sizes[key] = r;
+        if (key !== 'avatar') pushLook({ coin: { [key]: r.url } });
+        renderSlots(); renderPayloads();
+      } catch (err) { info.textContent = err.message; }
+    });
+    slot.querySelector('[data-reset]').addEventListener('click', () => {
+      images[key] = null; delete sizes[key];
+      if (key !== 'avatar') pushLook({ coin: { [key]: null } });
+      renderSlots(); renderPayloads();
+    });
+  });
+
+  // ---- Look: keep our copy and the component in step ----
+  function pushLook(part) {
+    for (const [k, v] of Object.entries(part)) {
+      if (k === 'coin') { const { arcs, ...rest } = v; Object.assign(look.coin, rest); if (arcs) Object.assign(look.coin.arcs, arcs); }
+      else if (k === 'layout') Object.assign(look.layout, v);
+      else if (k === 'alerts') look.alerts = v;
+      else if (v === null) delete look[k];      // null = back to the default
+      else look[k] = v;
+    }
+    OSWAchievement.setLook(root, part);
+    renderSlots(); renderPayloads();
+  }
+  OSWAchievement.setLook(root, look);
+
+  const panelFromSelects = () => {
+    const p = { shape: $('#shape').value, skin: $('#skin').value, texture: $('#texture').value, effect: $('#effect').value };
+    p.textureOpacity = texOpTouched ? +$('#texOp').value : null;   // null = the texture's own default
+    return p;
+  };
+  let texOpTouched = false;
+  ['#shape', '#skin', '#texture', '#effect'].forEach(s => $(s).addEventListener('change', () => { $('#preset').value = ''; pushLook(panelFromSelects()); }));
+  $('#texOp').addEventListener('input', e => { texOpTouched = true; $('#texOpOut').textContent = Math.round(e.target.value * 100) + '%'; pushLook(panelFromSelects()); });
+  $('#preset').addEventListener('change', e => {
+    const pr = OSWPanels.PRESETS[e.target.value]; if (!pr) return;
+    $('#shape').value = pr.shape; $('#skin').value = pr.skin; $('#texture').value = pr.texture || 'none';
+    $('#effect').value = pr.effect || 'none';
+    pushLook(panelFromSelects());
+  });
+
+  // Font & text: library keys, so these are exactly what the picker saves
+  $('#font').addEventListener('change', e => {
+    const v = e.target.value;
+    pushLook(v ? { font: v.slice(2), fontIsGoogle: v.startsWith('g:') } : { font: null, fontIsGoogle: null });
+  });
+  $('#fontScale').addEventListener('input', e => { $('#fontScaleOut').textContent = Math.round(e.target.value * 100) + '%'; pushLook({ fontScale: +e.target.value === 1 ? null : +e.target.value }); });
+  $('#weight').addEventListener('change', e => pushLook({ weight: +e.target.value }));
+  $('#cText').addEventListener('input', e => pushLook({ text: e.target.value }));
+  $('#cDim').addEventListener('input', e => pushLook({ textDim: e.target.value }));
+  const labelAccent = $('#labelAccent');
+  const pushLabel = () => { $('#cLabelNote').textContent = labelAccent.checked ? 'type color' : 'labelColor'; pushLook({ labelColor: labelAccent.checked ? 'accent' : $('#cLabel').value }); };
+  $('#cLabel').addEventListener('input', () => { labelAccent.checked = false; pushLabel(); });
+  labelAccent.addEventListener('change', pushLabel);
+  $('#stroke').addEventListener('input', e => { $('#strokeOut').textContent = e.target.value + ' px'; pushLook({ strokeWidth: +e.target.value || null, strokeColor: $('#strokeColor').value }); });
+  $('#strokeColor').addEventListener('input', e => pushLook({ strokeColor: e.target.value }));
+  $('#shadow').addEventListener('change', e => pushLook({ textShadow: e.target.value }));
+
+  // Text layout: applies live (setLook re-fits the alert on screen)
+  $('#txtFill').addEventListener('change', e => pushLook({ layout: { fill: e.target.checked } }));
+  $('#txtGrow').addEventListener('input', e => { $('#txtGrowOut').textContent = (+e.target.value).toFixed(1) + '×'; pushLook({ layout: { maxGrow: +e.target.value } }); });
+  $('#txtMargin').addEventListener('input', e => { $('#txtMarginOut').textContent = e.target.value + ' px'; pushLook({ layout: { margin: +e.target.value } }); });
+  document.querySelectorAll('input[name=txtAlign]').forEach(r => r.addEventListener('change', () => pushLook({ layout: { align: r.value } })));
+
+  // Coin settings. Placement and bounce change the motion, so they replay.
+  const replay = () => { if (playing) start(); };
+  document.querySelectorAll('input[name=place]').forEach(r => r.addEventListener('change', () => { pushLook({ coin: { placement: r.value } }); replay(); }));
+  const slider = (id, out, fmt, fn) => $(id).addEventListener('input', e => { $(out).textContent = fmt(+e.target.value); fn(+e.target.value); });
+  slider('#bounce', '#bounceOut', v => v.toFixed(1).replace('.0', ''), v => pushLook({ coin: { bounce: v } }));
+  $('#bounce').addEventListener('change', replay);
+  slider('#arcCount', '#arcCountOut', v => v, v => pushLook({ coin: { arcs: { count: v } } }));
+  slider('#arcLen', '#arcLenOut', v => Math.round(v * 100) + '%', v => pushLook({ coin: { arcs: { length: v } } }));
+  slider('#arcSpeed', '#arcSpeedOut', v => v.toFixed(1) + ' s', v => pushLook({ coin: { arcs: { speed: v } } }));
+  $('#arcDir').addEventListener('change', e => pushLook({ coin: { arcs: { direction: e.target.value } } }));
+
+  // ---- The event ----
+  function currentEvent() {
+    return {
+      type: $('#type').value,
+      user: $('#user').value.trim(),
+      title: $('#title').value.trim() || 'Achievement',
+      label: $('#label').value.trim(),
+      avatar: images.avatar,
+      hold: $('#pin').checked ? 'manual' : Math.round(+$('#hold').value * 1000)
+    };
+  }
+
+  // ---- Payload readouts (what would travel over the wire) ----
+  function renderPayloads() {
+    const ev = currentEvent();
+    $('#evtPre').textContent = JSON.stringify({
+      event: 'OSW_Achievement',
+      type: ev.type, user: ev.user, title: ev.title,
+      ...(ev.label ? { label: ev.label } : {}),
+      avatar: images.avatar ? '(local test image)' : 'https://…profile image URL from Streamer.bot…',
+      hold: ev.hold
+    }, null, 2);
+    // Flat, like every look.json's "style". Images become file names: the
+    // picker would have sent them to Streamer.bot (op: saveAsset).
+    const out = { ...look, coin: { ...look.coin, front: images.front ? 'assets/coin-front.webp' : null, back: images.back ? 'assets/coin-back.webp' : null } };
+    Object.keys(out).forEach(k => { if (out[k] == null) delete out[k]; });
+    $('#lookPre').textContent = JSON.stringify(out, null, 2);
+  }
+
+  // ---- Controls ----
+  $('#hold').addEventListener('input', e => { $('#holdOut').textContent = (+e.target.value).toFixed(1) + ' s'; renderPayloads(); });
+  $('#speed').addEventListener('input', e => { $('#speedOut').textContent = (+e.target.value).toFixed(2).replace(/\.?0+$/, '') + '×'; });
+  ['#user', '#title', '#label'].forEach(s => $(s).addEventListener('input', renderPayloads));
+  $('#type').addEventListener('change', () => { renderSlots(); renderPayloads(); replay(); });
+  $('#bg').addEventListener('change', e => { stage.dataset.bg = e.target.value; });
+  $('#pin').addEventListener('change', e => { if (!e.target.checked) OSWAchievement.release(root); renderPayloads(); });
+
+  let playing = false;
+  const withSpeed = ev => ({ ...ev, speed: +$('#speed').value, onPhase: i => { playing = i < 8; showPhase(i); } });
+  function start() { OSWAchievement.stop(root); OSWAchievement.enqueue(root, withSpeed(currentEvent())); }
+  $('#play').addEventListener('click', start);
+  $('#queue').addEventListener('click', () => {
+    OSWAchievement.stop(root);
+    const base = currentEvent();
+    const people = [['PixelPilot42', null], ['LateNightLuna', 'First Raid'], ['Thee_Gerald', '3× Bits Combo'], ['NovaKnight', 'Founders Club']];
+    OSWAchievement.TYPES.forEach((t, i) => OSWAchievement.enqueue(root, withSpeed({
+      ...base, type: t.id, user: people[i][0], title: people[i][1] || base.title, avatar: i ? null : base.avatar,
+      hold: base.hold === 'manual' ? 2600 : base.hold
+    })));
+  });
+  $('#stop').addEventListener('click', () => { OSWAchievement.stop(root); playing = false; showPhase(-1); });
+
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('#' + b.dataset.copy).textContent); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Select and copy'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  }));
+
+  renderSlots(); renderPayloads();
+  // Play once on load so the page opens mid-use (skipped if a button was already pressed)
+  let touched = false;
+  document.querySelectorAll('#play,#queue,#stop').forEach(b => b.addEventListener('click', () => { touched = true; }));
+  setTimeout(() => { if (!touched) start(); }, 400);
+}
+</script>
+</body>
+</html>

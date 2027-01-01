@@ -2,6 +2,10 @@
 // OSWTools — Core/Logging.cs
 //
 // v1.2.0+: Dual-channel logging.
+// ★ 2026-12-16 (1.3.0): each call now reaches Streamer.bot's log ONCE.
+//   Before, OSWLib wrote "[Tool] msg" to SB's log and then called
+//   OSWLogger.Info(), which wrote the bare "msg" to SB's log a second time.
+//   OSWLib now uses OSWLogger.FileOnly() for the file side.
 //
 // Every Lib.LogInfo/Warn/Error/Debug call now writes to BOTH:
 //   1. Streamer.bot's native log (visible via SB's UI — tagged "[ToolName]")
@@ -43,7 +47,7 @@ namespace OSWTools
         {
             EnsureLoggerInitialized();
             _CPH.LogInfo(Prefix(message));
-            OSWLogger.Info(_ToolName, message);
+            OSWLogger.FileOnly(LogLevel.INFO, _ToolName, message);    // ★ 2026-12-16: file only (SB line is above)
         }
 
         /// <summary>
@@ -53,7 +57,7 @@ namespace OSWTools
         {
             EnsureLoggerInitialized();
             _CPH.LogWarn(Prefix(message));
-            OSWLogger.Warn(_ToolName, message);
+            OSWLogger.FileOnly(LogLevel.WARN, _ToolName, message);    // ★ 2026-12-16: file only
         }
 
         /// <summary>
@@ -65,7 +69,7 @@ namespace OSWTools
         {
             EnsureLoggerInitialized();
             _CPH.LogError(Prefix(message));
-            OSWLogger.Error(_ToolName, message);
+            OSWLogger.FileOnly(LogLevel.ERROR, _ToolName, message);   // ★ 2026-12-16: file only
         }
 
         /// <summary>
@@ -76,7 +80,7 @@ namespace OSWTools
         {
             EnsureLoggerInitialized();
             _CPH.LogError(Prefix(message));
-            OSWLogger.Error(_ToolName, message, ex);
+            OSWLogger.FileOnly(LogLevel.ERROR, _ToolName, message, ex);   // ★ 2026-12-16: file only
         }
 
         /// <summary>
@@ -88,7 +92,7 @@ namespace OSWTools
             if (!_DebugMode) return;
             EnsureLoggerInitialized();
             _CPH.LogInfo(Prefix("[DEBUG] " + message));
-            OSWLogger.Debug(_ToolName, message);
+            OSWLogger.FileOnly(LogLevel.DEBUG, _ToolName, message);   // ★ 2026-12-16: file only
         }
 
         // ── Internal ──────────────────────────────────────────────────────────────
