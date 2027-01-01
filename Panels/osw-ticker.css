@@ -1,0 +1,158 @@
+/* osw-ticker.css — the Donor Ticker component (v0.1.1, 2026-12-30).
+   ★ 0.1.1: the background bar is a plain rectangle that runs edge to edge
+   (Gene: "should just be a rectangle that spans the entire width"). The
+   distance from the edge now moves it away from its OWN edge only.
+   Needs osw-panels.css 1.9+ first. Ships next to it in OSWData/osw-panels/.
+   --------------------------------------------------------------------------
+   LAYOUT only: where the strip sits, how big a donor is, how the list
+   scrolls and where the alert card goes. The LOOK (shape, skin, texture,
+   colors, fonts) comes from osw-panels.css, because every donor and the
+   alert card are real .osw-panel elements.
+
+   WHAT THE SCRIPT BUILDS
+     .osw-tk                     covers the whole browser source
+       .osw-tk__dock             the strip and the card, parked on one edge
+         .osw-tk__strip          the bar behind the list (optional)
+           .osw-tk__view         the window the list shows through
+             .osw-tk__track      the part that moves
+               .osw-tk__set      the donors (twice, for an endless loop)
+                 .osw-tk__item   one donor: a library panel
+         .osw-tk__alert          holds the donation card (hidden between alerts)
+           .osw-tk__card         the card: a library panel
+
+   SIZES. Everything inside a donor is written in em or as a share of
+   --tk-size, so one number (the donor height) scales the whole ticker.
+   ========================================================================== */
+.osw-tk {
+  /* Written by the script from look.ticker. The values here are fallbacks. */
+  --tk-size: 64px;                 /* one donor's height: the master size  */
+  --tk-w: 380px;                   /* strip width when it's a column       */
+  --tk-gap: 14px;                  /* space between donors                 */
+  --tk-edge: 0px;                  /* distance from the source's edge      */
+  --tk-card-w: 520px;              /* widest the alert card may get        */
+  --tk-bar: rgba(0, 0, 0, .65);    /* the bar behind the list              */
+  --tk-fade: 28px;                 /* soft ends of the list                */
+
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; padding: 0;
+  box-sizing: border-box; pointer-events: none;
+}
+.osw-tk *, .osw-tk *::before, .osw-tk *::after { box-sizing: border-box; }
+.osw-tk [hidden] { display: none !important; }
+
+/* ==========================================================================
+   1. WHERE IT SITS
+   --------------------------------------------------------------------------
+   top / bottom  a row across the source; the card goes on the inside
+                 (under a top strip, above a bottom one)
+   left / right  a column down the source; the card goes beside it
+   ========================================================================== */
+.osw-tk__dock { display: flex; gap: 12px; min-width: 0; min-height: 0; width: 100%; height: 100%; }
+/* ★ 0.1.1: the edge distance only on the docked side. Padding all round
+   left a gap at both ends of the bar. */
+.osw-tk[data-position="top"]    { padding-top: var(--tk-edge); }
+.osw-tk[data-position="bottom"] { padding-bottom: var(--tk-edge); }
+.osw-tk[data-position="left"]   { padding-left: var(--tk-edge); }
+.osw-tk[data-position="right"]  { padding-right: var(--tk-edge); }
+.osw-tk[data-position="top"]    .osw-tk__dock { flex-direction: column; }
+.osw-tk[data-position="bottom"] .osw-tk__dock { flex-direction: column-reverse; }
+.osw-tk[data-position="left"]   .osw-tk__dock { flex-direction: row; }
+.osw-tk[data-position="right"]  .osw-tk__dock { flex-direction: row-reverse; }
+
+/* ==========================================================================
+   2. THE STRIP
+   ========================================================================== */
+.osw-tk__strip {
+  position: relative; flex: 0 0 auto; min-width: 0; min-height: 0;
+  display: flex; align-items: center;
+  border-radius: 0;                /* ★ 0.1.1: a rectangle, not a capsule */
+  background: transparent;
+}
+.osw-tk.has-bar .osw-tk__strip { background: var(--tk-bar); }
+.osw-tk[data-orient="h"] .osw-tk__strip { width: 100%; padding: 12px 0; }
+.osw-tk[data-orient="v"] .osw-tk__strip {
+  width: var(--tk-w); max-width: 100%; height: 100%;
+  padding: 0 14px; align-items: stretch;   /* ★ 0.1.1: square corners here too */
+}
+
+.osw-tk__view { position: relative; overflow: hidden; flex: 1 1 auto; min-width: 0; min-height: 0; }
+/* Room above and below (left and right in a column) so glows and frames
+   aren't cut. The negative margin gives that room back. */
+.osw-tk[data-orient="h"] .osw-tk__view {
+  padding: 14px 0; margin: -14px 0;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--tk-fade) calc(100% - var(--tk-fade)), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 var(--tk-fade) calc(100% - var(--tk-fade)), transparent);
+}
+.osw-tk[data-orient="v"] .osw-tk__view {
+  padding: 0 14px; margin: 0 -14px; height: 100%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--tk-fade) calc(100% - var(--tk-fade)), transparent);
+          mask-image: linear-gradient(to bottom, transparent, #000 var(--tk-fade) calc(100% - var(--tk-fade)), transparent);
+}
+
+.osw-tk__track, .osw-tk__set { display: flex; gap: var(--tk-gap); }
+.osw-tk__set { flex: 0 0 auto; }
+.osw-tk[data-orient="h"] :is(.osw-tk__track, .osw-tk__set) { flex-direction: row; align-items: center; width: max-content; }
+.osw-tk[data-orient="v"] :is(.osw-tk__track, .osw-tk__set) { flex-direction: column; }
+.osw-tk__track { will-change: translate; }
+
+/* ==========================================================================
+   3. ONE DONOR
+   ========================================================================== */
+.osw-tk__item, .osw-tk__card {
+  --_h: var(--tk-size);
+  height: var(--_h);
+  flex: 0 0 auto;
+  font-size: calc(var(--_h) * .3 * var(--osw-font-scale, 1));
+  line-height: 1.15;
+}
+.osw-tk[data-orient="h"] .osw-tk__item { width: max-content; max-width: 640px; }
+.osw-tk[data-orient="v"] .osw-tk__item { width: 100%; }
+
+/* Library sizes are tuned for an 88px Info Panel; donors are smaller.
+   A value saved in the look is written inline, so it still wins. */
+.osw-tk .osw-panel:is(.osw-tk__item, .osw-tk__card) {
+  --osw-pad-x: 16px;
+  --osw-pad-y: 4px;
+  --osw-chamfer: 18px;
+  --osw-notch: 12px;
+  --osw-step: 6px;
+  --osw-scoop: 12px;
+  --osw-tab-h: 12px;
+  --osw-frame-w: 2px;
+  --osw-safe-gap: 5px;
+}
+.osw-tk__item, .osw-tk__card {
+  --osw-icon-size: max(18px, min(var(--_h) * .72, var(--_h) - var(--osw-safe-t, 0px) - var(--osw-safe-b, 0px)));
+}
+.osw-tk .osw-panel:is(.osw-tk__item, .osw-tk__card) > .osw-panel__content { gap: .6em; }
+.osw-tk__item .osw-title { font-size: 1em; white-space: nowrap; }
+.osw-tk__item .osw-sub { font-size: .72em; white-space: nowrap; }
+.osw-tk[data-orient="v"] .osw-tk__item .osw-stack { min-width: 0; flex: 1 1 auto; }
+.osw-tk[data-orient="v"] .osw-tk__item :is(.osw-title, .osw-sub) { overflow: hidden; text-overflow: ellipsis; }
+
+/* No picture: the heart / gift icon (or your own picture) on the accent. */
+.osw-tk .osw-icon.is-placeholder { color: color-mix(in oklab, var(--osw-accent) 55%, #fff); }
+.osw-tk .osw-icon.is-placeholder svg { width: 62%; height: 62%; }
+.osw-tk .osw-icon > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* The top donor paints above its neighbours, so its effect isn't covered. */
+.osw-tk__item[data-first] { z-index: 2; position: relative; }
+
+/* ==========================================================================
+   4. THE DONATION ALERT
+   --------------------------------------------------------------------------
+   The card only exists on screen during an alert: between alerts the whole
+   box is hidden, so there's no empty panel or dark rectangle left behind.
+   ========================================================================== */
+.osw-tk__alert { flex: 0 0 auto; display: flex; min-width: 0; }
+.osw-tk[data-orient="h"] .osw-tk__alert { justify-content: center; width: 100%; }
+.osw-tk[data-orient="v"] .osw-tk__alert { align-items: flex-start; padding-top: 12px; }
+.osw-tk__card { --_h: calc(var(--tk-size) * 1.3); width: max-content; max-width: var(--tk-card-w); min-width: min(320px, var(--tk-card-w)); }
+.osw-tk__card .osw-stack { min-width: 0; flex: 1 1 auto; }
+.osw-tk__card .osw-sub { font-size: .62em; letter-spacing: .06em; text-transform: uppercase; color: var(--osw-text-dim); white-space: nowrap; }
+.osw-tk__card .osw-title { font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osw-tk__msg { font-size: .6em; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.osw-tk__amt {
+  flex: 0 0 auto; font-weight: 800; font-size: 1.15em; font-variant-numeric: tabular-nums; white-space: nowrap;
+  -webkit-text-stroke: var(--osw-stroke-w) var(--osw-stroke-color); paint-order: stroke fill; text-shadow: var(--osw-text-shadow);
+}

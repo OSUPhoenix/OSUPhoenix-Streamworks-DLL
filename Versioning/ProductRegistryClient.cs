@@ -105,7 +105,10 @@ namespace OSWTools.Versioning
             { "distribution",    (p, v) => p.Distribution   = v },
             { "owns / provides", (p, v) => p.Provides       = v },
             { "depends on",      (p, v) => p.DependsOn      = v },
-            { "notes",           (p, v) => p.Notes          = v }
+            { "notes",           (p, v) => p.Notes          = v },
+            // ★ Style picker: which products are panel widgets, and their pitch.
+            { "panel widget",    (p, v) => p.PanelWidget    = v },
+            { "tagline",         (p, v) => p.Tagline        = v }
         };
 
         // ── Public API ───────────────────────────────────────────────────────

@@ -31,6 +31,10 @@ namespace OSWTools
     //  ── RUNTIME (recurring) ──────────────────────────────────────────────────
     //  • Timer trigger in SB (every 30–60 seconds)
     //  • One Execute Code subaction:  lib.TiltifyPoll();
+    //  • ★ v5: give that code an Init() that calls lib.TiltifyEnsureTriggers()
+    //    and turn on "Precompile on Application Start", so the triggers are
+    //    in the menu from startup (docs.streamer.bot's recommended pattern).
+    //    The OSW Donation action does this too, so either one is enough.
     //
     //  ── CUSTOM TRIGGERS in SB (Custom > OSW > Tiltify) ───────────────────────
     //    "Donation Received"  — new confirmed donation
@@ -49,6 +53,43 @@ namespace OSWTools
     //  Do not share this file. Consistent with all other OSW tool data storage.
     //
     //  ── CHANGELOG ────────────────────────────────────────────────────────────
+    //  v6.1 (★ 2026-12-29, later):
+    //  • FIX: TiltifyTestDonation could loop forever when the action running
+    //    it was also started by a donation trigger. Loop guard: a marker
+    //    argument that every following run inherits, plus a 2-second gap
+    //    between tests. Real polled donations are not affected.
+    //
+    //  v6 (★ 2026-12-29):
+    //  • New TiltifyTestDonation(): a pretend donation through the real
+    //    "Donation Received" trigger, to test your wiring without a campaign.
+    //
+    //  v5 (★ 2026-12-21, Donor Ticker step A):
+    //  • Triggers are registered the way docs.streamer.bot asks: from a code
+    //    action's Init(), with "Precompile on Application Start" turned on.
+    //    New public TiltifyEnsureTriggers() needs no credentials or network,
+    //    so the four triggers are in the menu from startup, even before
+    //    Tiltify is set up. The OSW Donation action's Init() calls it.
+    //  • FIX: TiltifyPoll re-registered all four triggers on EVERY poll (the
+    //    "registered" flag lived on the config object, which is loaded fresh
+    //    each poll and never saved), and logged it every 30 seconds. The flag
+    //    is now a static: once per Streamer.bot session, like the other OSW
+    //    triggers. TiltifyConfig.TriggersRegistered stays (unused) so old
+    //    code that set it still compiles.
+    //
+    //  v4 (★ 2026-12-21):
+    //  • FIX: every trigger fired with TriggerCodeEvent(name, false). "false"
+    //    means "don't pass this action's arguments", so actions on Donation
+    //    Received / Campaign Updated / Goal Reached got NONE of the
+    //    SetArgument values (no donorName, no donationAmount…). Now true.
+    //    (The old comment had the meaning backwards.)
+    //  • Donation Received now also sets oswEventKind = "Donation" and
+    //    oswService = "Tiltify". The shared event layer (OSWEvents) reads
+    //    those, so OSW tools treat a Tiltify donation like Streamlabs or
+    //    Ko-fi: attach "Donation Received" to the Achievement System's event
+    //    action and it counts toward donation achievements. Campaign Updated
+    //    and Goal Reached clear the marker, so they're never taken for a
+    //    donation.
+    //
     //  v3:
     //  • Config storage moved from %AppData%\OSWTools\ to OSWData\Tiltify\
     //    via OSWData.Save/LoadOrDefault — consistent with all other OSW tools
@@ -151,9 +192,10 @@ namespace OSWTools
             [JsonProperty("goalReachedFired")]
             public bool GoalReachedFired { get; set; } = false;
 
-            // Whether triggers have been registered this SB session.
-            // SB clears custom triggers on restart, so always re-register.
-            // JsonIgnore = not persisted (it's a runtime-only flag).
+            // ★ v5: NOT USED any more (see TiltifyEnsureTriggers). Kept so code
+            // that sets it still compiles. It was never saved (JsonIgnore), and
+            // the config is loaded fresh on every poll, so it was always false
+            // there and the triggers were re-registered every 30 seconds.
             [JsonIgnore]
             public bool TriggersRegistered { get; set; } = false;
         }
@@ -311,8 +353,7 @@ namespace OSWTools
 
             TiltifySaveConfig(config);
 
-            TiltifyRegisterTriggers();
-            config.TriggersRegistered = true;
+            TiltifyEnsureTriggers();   // ★ v5: once per session (was: every call)
 
             LogInfo($"TiltifyInitialize: ready. Campaign: \"{config.CampaignName}\" ({config.CampaignPublicId})");
             return true;
@@ -340,12 +381,9 @@ namespace OSWTools
                 return;
             }
 
-            // Re-register triggers if SB was restarted (triggers don't survive restarts)
-            if (!config.TriggersRegistered)
-            {
-                TiltifyRegisterTriggers();
-                config.TriggersRegistered = true;
-            }
+            // ★ v5: triggers don't survive a Streamer.bot restart. This is a
+            // static check, so it registers once per session, not every poll.
+            TiltifyEnsureTriggers();
 
             // Refresh token if expired or within 5 minutes of expiry
             if (DateTime.UtcNow >= config.TokenExpiresAt.AddMinutes(-5))
@@ -368,6 +406,138 @@ namespace OSWTools
         // =====================================================================
         //  PRIVATE — TRIGGER REGISTRATION
         // =====================================================================
+
+        // ★ v5: once per Streamer.bot session (static = shared by every action).
+        private static bool _tiltifyTriggersRegistered;
+        private static readonly object _tiltifyTriggersGate = new object();
+
+        /// <summary>
+        /// Adds Tiltify's four triggers to Streamer.bot's menu (Custom → OSW →
+        /// Tiltify). Needs no credentials and no network, so call it from a
+        /// code action's Init() (docs.streamer.bot's advice) and the triggers
+        /// can be attached before Tiltify is even set up. Once per session.
+        /// </summary>
+        public void TiltifyEnsureTriggers()
+        {
+            lock (_tiltifyTriggersGate)
+            {
+                if (_tiltifyTriggersRegistered) return;
+                _tiltifyTriggersRegistered = true;
+            }
+            try { TiltifyRegisterTriggers(); }
+            catch (Exception ex) { LogWarn("TiltifyEnsureTriggers: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// ★ v6 (2026-12-29): a pretend Tiltify donation, for testing your
+        /// wiring without a real campaign. It goes through EXACTLY the same
+        /// code as a donation found by TiltifyPoll (same arguments, same
+        /// "Donation Received" trigger), so whatever is attached to that
+        /// trigger runs: the OSW Donation action, your alerts, everything.
+        /// It never talks to Tiltify and needs no credentials.
+        ///
+        /// Optional arguments (set them before running the method):
+        ///   testDonor      donor name        (default "Tiltify Tester")
+        ///   testAmount     amount             (default 5.00)
+        ///   testCurrency   ISO code           (default your campaign's, else USD)
+        ///   testMessage    donor comment      (default "Test donation from OSWTools")
+        ///   testAnonymous  true = anonymous   (default false)
+        /// Each run is a NEW donation (its own ID), so running it twice
+        /// records two donations, just like two real ones.
+        /// </summary>
+        public bool TiltifyTestDonation()
+        {
+            // ★ v6.1 (2026-12-29) LOOP GUARD. Gene's first test looped forever.
+            //
+            // WHY IT CAN LOOP: the test fires Tiltify's "Donation Received"
+            // trigger with useArgs = true, so the actions it starts get a COPY
+            // of this run's arguments. If the action that runs this test is
+            // also started by a donation trigger (Tiltify's "Donation Received",
+            // or OSWTools' own hand-off trigger, which has the same name in the
+            // menu), each pretend donation starts the test again, which makes a
+            // new pretend donation (new ID, so no duplicate check catches it)...
+            //
+            // THE FIX: before firing, stamp the arguments with a marker. Every
+            // run that follows from this donation inherits it (useArgs copies
+            // it through Tiltify's trigger and through the OSW Donation door's
+            // hand-off too). A test that finds the marker was started BY a
+            // test donation, so it refuses and explains, and the chain stops.
+            // The time check below catches wiring that doesn't pass arguments.
+            if (TiltifyTestArg(TiltifyTestMarker, "").Length > 0)
+            {
+                LogWarn("TiltifyTestDonation: refused. This run was started by a test donation, so running the test here would loop forever. " +
+                        "Run TestTiltifyDonation from its own action, one that has NO donation triggers (Tiltify \"Donation Received\" " +
+                        "or OSWTools \"Donation Received\"). Press its Test button, or give it a command or hotkey.");
+                return false;
+            }
+            lock (_tiltifyTestGate)
+            {
+                var since = DateTime.UtcNow - _tiltifyLastTestUtc;
+                if (since < TimeSpan.FromSeconds(2))
+                {
+                    LogWarn("TiltifyTestDonation: refused. Another test donation fired " + (int)since.TotalMilliseconds +
+                            " ms ago. Wait 2 seconds between tests. If you didn't press it twice, the test action is being re-run " +
+                            "by a donation trigger: move TestTiltifyDonation to its own action with no triggers.");
+                    return false;
+                }
+                _tiltifyLastTestUtc = DateTime.UtcNow;
+            }
+
+            TiltifyEnsureTriggers();
+            var config = TiltifyLoadConfig() ?? new TiltifyConfig();
+            if (string.IsNullOrWhiteSpace(config.CampaignName)) config.CampaignName = "Test campaign";
+
+            string donor = TiltifyTestArg("testDonor", "Tiltify Tester");
+            string text = TiltifyTestArg("testAmount", "5.00").Replace(',', '.');
+            decimal amount;
+            if (!decimal.TryParse(text, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out amount) || amount <= 0)
+                amount = 5m;
+            string currency = TiltifyTestArg("testCurrency", "USD").ToUpperInvariant();
+            bool anonymous = TiltifyTestArg("testAnonymous", "false").Equals("true", StringComparison.OrdinalIgnoreCase);
+
+            // The same shape Tiltify's API returns for a donation.
+            var donation = new JObject
+            {
+                ["id"] = "test-" + Guid.NewGuid().ToString("N"),
+                ["donor_name"] = anonymous ? "" : donor,
+                ["donor_comment"] = TiltifyTestArg("testMessage", "Test donation from OSWTools"),
+                ["amount"] = new JObject
+                {
+                    ["value"] = amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    ["currency"] = currency
+                },
+                ["completed_at"] = DateTime.UtcNow.ToString("o"),
+                ["reward_claims"] = new JArray()
+            };
+            LogInfo("TiltifyTestDonation: firing a pretend donation from " + (anonymous ? "Anonymous" : donor) +
+                    " (" + currency + " " + amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + ").");
+            _CPH.SetArgument(TiltifyTestMarker, donation["id"].ToString());   // ★ v6.1: see the loop guard above
+            TiltifyFireDonationTrigger(donation, config, isNew: true);
+            return true;
+        }
+
+        // ★ v6.1: the loop guard's marker and clock.
+        // LEARNING NOTE: "static" = one copy shared by every OSWLib object. Each
+        // Streamer.bot action makes its own OSWLib, so a normal field would
+        // start empty in every run and could never notice a re-run.
+        private const string TiltifyTestMarker = "oswTiltifyTest";
+        private static readonly object _tiltifyTestGate = new object();
+        private static DateTime _tiltifyLastTestUtc = DateTime.MinValue;
+
+        private string TiltifyTestArg(string name, string fallback)
+        {
+            try
+            {
+                object v;
+                if (_CPH.TryGetArg(name, out v) && v != null)
+                {
+                    string s = Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture).Trim();
+                    if (s.Length > 0) return s;
+                }
+            }
+            catch { }
+            return fallback;
+        }
 
         private void TiltifyRegisterTriggers()
         {
@@ -503,7 +673,8 @@ namespace OSWTools
                 _CPH.SetArgument("currency",         currency);
                 _CPH.SetArgument("percentToGoal",    percent);
                 _CPH.SetArgument("campaignStatus",   status);
-                _CPH.TriggerCodeEvent(TILTIFY_EVT_CAMPAIGN_UPDATED, false);
+                TiltifyNotADonation();   // ★ v4: a donation earlier in this poll mustn't make this look like one
+                _CPH.TriggerCodeEvent(TILTIFY_EVT_CAMPAIGN_UPDATED, true);   // ★ v4: true = listeners get the args above
 
                 // ── Goal Reached trigger (fires once per campaign reset) ───────
                 if (!config.GoalReachedFired && goal > 0 && amountRaised >= goal)
@@ -515,7 +686,8 @@ namespace OSWTools
                     _CPH.SetArgument("goalAmount",       goal);
                     _CPH.SetArgument("currency",         currency);
                     _CPH.SetArgument("percentToGoal",    percent);
-                    _CPH.TriggerCodeEvent(TILTIFY_EVT_GOAL_REACHED, false);
+                    TiltifyNotADonation();
+                    _CPH.TriggerCodeEvent(TILTIFY_EVT_GOAL_REACHED, true);   // ★ v4
                     LogInfo($"TiltifyPollCampaign: GOAL REACHED — {currency} {amountRaised:F2} of {goal:F2}");
                 }
             }
@@ -590,8 +762,25 @@ namespace OSWTools
 
             string eventName = isNew ? TILTIFY_EVT_DONATION_RECEIVED : TILTIFY_EVT_DONATION_UPDATED;
 
-            // false = use our SetArgument calls above, not the current action's args
-            _CPH.TriggerCodeEvent(eventName, false);
+            // ★ v4: tells the shared event layer (OSWEvents) what this is, so the
+            // Achievement System etc. can count it. Only a NEW donation is a
+            // donation; an update (refund/moderation) must not be counted again.
+            _CPH.SetArgument("oswEventKind", isNew ? "Donation" : "");
+            _CPH.SetArgument("oswService",   "Tiltify");
+
+            // ★ v4: true = actions on this trigger get the arguments set above.
+            // (false meant "don't pass the arguments", so listeners got nothing.)
+            // Each trigger copies the arguments when it fires, so the next
+            // donation in this poll can overwrite them safely.
+            _CPH.TriggerCodeEvent(eventName, true);
+        }
+
+        // ★ v4: Campaign Updated / Goal Reached fire after donations in the same
+        // poll, with the same argument list. Clear the donation marker first.
+        private void TiltifyNotADonation()
+        {
+            _CPH.SetArgument("oswEventKind", "");
+            _CPH.SetArgument("oswService",   "Tiltify");
         }
 
 
@@ -789,13 +978,16 @@ namespace OSWTools
 //     var lib = new OSWLib(CPH, "Tiltify");
 //     lib.TiltifyInitialize();
 //
-//  4. TIMER TRIGGER (every 30 seconds)
-//     var lib = new OSWLib(CPH, "Tiltify");
-//     lib.TiltifyPoll();
+//  4. TIMER TRIGGER (every 30 seconds)  ★ v5: with an Init()
+//     public void Init()    { new OSWLib(CPH, "Tiltify").TiltifyEnsureTriggers(); }
+//     public bool Execute() { new OSWLib(CPH, "Tiltify").TiltifyPoll(); return true; }
+//     …and tick "Precompile on Application Start" on that Execute Code.
 //
 //  5. ATTACH ACTIONS TO TRIGGERS
 //     Custom > OSW > Tiltify in SB's trigger picker:
 //       "Donation Received"  "Donation Updated"  "Campaign Updated"  "Goal Reached"
+//     ★ v5: for the Donor Ticker and achievements, attach "Donation Received"
+//     to the OSW Donation action (it hands the donation to everyone else).
 //
 // =============================================================================
 //  ARGS AVAILABLE IN DONATION TRIGGERS

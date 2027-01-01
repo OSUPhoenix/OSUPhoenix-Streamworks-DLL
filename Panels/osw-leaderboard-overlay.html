@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OSUPhoenix Leaderboard</title>
+<!--
+  OSW LEADERBOARD OVERLAY — v1.0.0 (2026-12-18)
+  =============================================
+  ONE overlay for every leaderboard (achievements, watch streaks, bits...).
+  Add it to OBS as a BROWSER SOURCE → "Local file":
+    • size 1920 × 1080, covering the whole canvas. The board docks to an
+      edge by itself; position and size are set in the style picker.
+    • leave "Shutdown source when not visible" off.
+
+  WHAT IT DOES
+    1. Loads the OSW panel library AND the Leaderboard component
+       (osw-leaderboard.css / .js) from OSWData/osw-panels/.
+    2. Registers as widget "Leaderboard", so the style picker gives it a
+       tab, and reads its saved look (OSWData/Leaderboard/look.json).
+    3. Answers the picker: preview, preview-end, get-look, get-alerts (one
+       entry per board), test-alert, get-options (the Leaderboard tab).
+    4. Passes every OSW_Leaderboard message from the DLL hub
+       (OSWLeaderboards.cs) to the component. That's one line; see the end.
+
+  ANNOTATIONS
+    Built from osw-achievement-overlay.html. Everything that differs from it
+    is marked ★ LEADERBOARD; unmarked code is the same, so the two can be
+    compared side by side. One change is a FIX that the achievement overlay
+    needs too: search for ★ FIX.
+
+  LEARNING NOTE — the overlay has no timing code
+    The DLL sends a total time and waits that long. The component plans its
+    animations to end exactly then. The page in between just passes the
+    message on, so there's only one place where time is worked out.
+-->
+<script src="https://cdn.jsdelivr.net/npm/@streamerbot/client/dist/streamerbot-client.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;  /* OBS Browser Source: only the alert itself renders */
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
+  }
+  /* ★ LEADERBOARD: the stage covers the whole source, because the board
+     docks to the screen's edges itself. In the picker's small frame it's a
+     pretend 1920 × 1080 screen, scaled down to fit (see fit()). */
+  #stage { position: fixed; inset: 0; }
+  #stage.in-picker {
+    inset: auto; left: 50%; top: 50%; width: 1920px; height: 1080px;
+    translate: -50% -50%; scale: var(--fit, 1);
+  }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <!-- ★ LEADERBOARD: the component builds everything inside this. -->
+  <div class="osw-lb" id="lb"></div>
+</div>
+
+<script>
+// ★ LEADERBOARD: is the component loaded? "const OSWLeaderboard" at the top
+// of a script is shared by every script on the page, but it is NOT a window
+// property, so window.OSWLeaderboard would always say undefined. typeof works.
+function hasLeaderboard() { return typeof OSWLeaderboard !== 'undefined'; }
+
+// =============================================================================
+// [OSW] LIBRARY LOADER — loads the OSW panel library from OSWData
+// =============================================================================
+function oswReport(stage, detail) {
+  console.log('[OSW] ' + stage + (detail ? ': ' + detail : ''));
+  if (window.top !== window) {
+    try { window.parent.postMessage({ type: 'osw-overlay-status', widget: 'Leaderboard', stage, detail: detail || '' }, '*'); } catch (e) { /* no parent */ }
+  }
+}
+
+const OSWLib = {
+  MEMO_KEY: 'osw-lib-location',      
+  version: null,
+  path: null,
+  loadFailed: null,                  
+  timedOut: null,
+  external: typeof window.OSWPanels !== 'undefined',
+
+  readMemo() {
+    try { return JSON.parse(localStorage.getItem(this.MEMO_KEY)); } catch (e) { return null; }
+  },
+  writeMemo(m) {
+    // Storage can be blocked; read it back to be sure it stuck, since the
+    // reload below depends on it (otherwise we could reload forever).
+    try {
+      localStorage.setItem(this.MEMO_KEY, JSON.stringify(m));
+      const back = this.readMemo();
+      return !!(back && back.version === m.version && back.path === m.path);
+    } catch (e) { return false; }
+  },
+
+  urlFor(path, file, version) {
+    const prefix = location.href.toLowerCase().startsWith('http://absolute/') ? 'http://absolute/' : 'file:///';
+    return prefix + encodeURI(path.replace(/^\/+/, '') + file) + '?v=' + encodeURIComponent(version);
+  },
+
+  // Add the <link> and <script>, and wait until the script has run (or failed).
+  // ★ LEADERBOARD: after the library, the same two steps for the Leaderboard
+  //   component (osw-leaderboard.css / .js, unpacked next to the library).
+  load(path, version) {
+    if (window.OSWPanels && hasLeaderboard()) return Promise.resolve(true);
+    this.path = path; this.version = version;
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.id = 'osw-lib-css';
+    css.href = this.urlFor(path, 'osw-panels.css', version);
+    css.onerror = () => { this.loadFailed = css.href; console.error('[OSW] Could not load ' + css.href); };
+    document.head.appendChild(css);
+    const script = (file) => new Promise((resolve) => {
+      const js = document.createElement('script');
+      js.src = this.urlFor(path, file, version);
+      js.onload = () => resolve(true);
+      js.onerror = () => { this.loadFailed = js.src; console.error('[OSW] Could not load ' + js.src); resolve(false); };
+      document.head.appendChild(js);
+    });
+    return script('osw-panels.js').then((ok) => {
+      if (!ok || !window.OSWPanels) return false;
+      // ★ LEADERBOARD: the component needs the library first, so it loads second.
+      const css2 = document.createElement('link');
+      css2.rel = 'stylesheet'; css2.id = 'osw-lb-css';
+      css2.href = this.urlFor(path, 'osw-leaderboard.css', version);
+      css2.onerror = () => { this.loadFailed = css2.href; console.error('[OSW] Could not load ' + css2.href); };
+      document.head.appendChild(css2);
+      return script('osw-leaderboard.js').then((ok2) => ok2 && hasLeaderboard());
+    });
+  },
+
+  // Page load: use last time's location straight away.
+  bootFromMemo() {
+    if (this.external) return Promise.resolve(false);
+    try { localStorage.removeItem('osw-lib-cache'); } catch (e) { /* the old, big cached copy: no longer used */ }
+    const m = this.readMemo();
+    return m && m.path && m.version ? this.load(m.path, m.version) : Promise.resolve(false);
+  },
+
+  async ensure(client) {
+    if (this.external) return 'ready';
+    await this.booting;                                 
+    const get = async (name) => {
+      let timer;
+      const timeout = new Promise((res) => { timer = setTimeout(() => res('__timeout__'), 8000); });
+      try {
+        const r = await Promise.race([client.getGlobal(name, false), timeout]);
+        if (r === '__timeout__') { this.timedOut = name; return null; }
+        return r && r.variable ? r.variable.value : null;
+      } catch (e) { return null; }
+      finally { clearTimeout(timer); }
+    };
+    let version = await get('OSW_Lib_Version');
+    if (!version) {
+      console.log('[OSW] Library not set up in Streamer.bot yet; asking the "OSW Panels" action to do it.');
+      try { await client.doAction({ name: 'OSW Panels' }, { op: 'init' }); } catch (e) { /* action missing: reported below */ }
+      await new Promise(r => setTimeout(r, 800));
+      version = await get('OSW_Lib_Version');
+    }
+    const path = version ? await get('OSW_Lib_Path') : null;
+    const have = () => (window.OSWPanels && hasLeaderboard() ? 'ready' : 'missing');   // ★ LEADERBOARD: both parts
+    if (!version || !path) return have();               // keep whatever we already loaded
+    if (window.OSWPanels && hasLeaderboard() && version === this.version && path === this.path) return 'ready';
+
+    // ★ FIX: the right version is already loaded, but the component isn't in
+    // that folder (an OSWTools.dll without it). Reloading can't help, and the
+    // line below would do it again and again, forever. Say what's missing.
+    if (window.OSWPanels && version === this.version && path === this.path) return 'missing';
+
+    const saved = this.writeMemo({ path, version });
+    if (window.OSWPanels) {
+      // An older library is already running. Reload once to swap it cleanly.
+      if (saved) { console.log('[OSW] New panel library ' + version + ', reloading.'); location.reload(); return 'reloading'; }
+      console.warn('[OSW] New panel library available, but this source can\'t remember it. Refresh the source to use it.');
+      return 'ready';
+    }
+    this.loadFailed = null;
+    return (await this.load(path, version)) ? 'ready' : 'missing';
+  },
+
+  // A small note on screen if the library can't be loaded, so a blank
+  // overlay explains itself instead of leaving the user guessing.
+  showMissing() {
+    if (document.getElementById('osw-missing')) return;
+    const n = document.createElement('div');
+    n.id = 'osw-missing';
+    n.textContent = window.OSWPanels && !hasLeaderboard()            // ★ LEADERBOARD: library there, component not
+      ? 'Leaderboard: osw-leaderboard.js isn\'t in ' + this.path + '. Update OSWTools.dll.'
+      : this.loadFailed
+        ? 'Leaderboard: couldn\'t load the OSW panel library from ' + decodeURI(this.loadFailed.split('?')[0]) +
+          '. In OBS, add this overlay as a "Local file" browser source.'
+        : this.timedOut
+          ? 'Leaderboard: Streamer.bot didn\'t answer (timed out). Restart Streamer.bot; if it continues, contact Streamworks support.'
+          : 'Leaderboard: OSW panel library not found. Add the "OSW Panels" action and update OSWTools.dll.';
+    n.style.cssText = 'position:fixed;left:8px;bottom:8px;font:600 12px system-ui,sans-serif;color:#fff;background:rgba(200,30,44,.85);padding:6px 10px;border-radius:4px;';
+    document.body.appendChild(n);
+  }
+};
+OSWLib.booting = OSWLib.bootFromMemo();
+oswReport('script', OSWLib.readMemo() ? 'library from ' + OSWLib.readMemo().path : 'no remembered library');
+
+// =============================================================================
+// CONFIG
+// =============================================================================
+const CONFIG = {
+  sbHost: '127.0.0.1',
+  sbPort: 8080,
+  sbPassword: '',          // only needed if you enabled auth on Streamer.bot's WebSocket server
+  widgetId: 'Leaderboard',  // [OSW] this widget's id: its look is OSWData/Leaderboard/look.json
+  widgetName: 'Leaderboard',
+};
+
+// =============================================================================
+// STATE
+// =============================================================================
+const root = document.getElementById('lb');
+const stageEl = document.getElementById('stage');
+const inPicker = window.top !== window;     // shown inside the style picker's frame
+let savedStyle = null;                      // from look.json (OSW_Style)
+let previewStyle = null;                    // from the picker while editing
+let ready = false;                          // library + component loaded and a look applied
+const whenReady = [];                       // picker questions that arrived before that
+
+// ★ LEADERBOARD: the board the picker shows while you edit (held on screen).
+let sampleBoard = 'achievements';
+
+// ★ LEADERBOARD: in OBS the stage simply fills the source. In the picker's
+// frame, shrink a 1920 × 1080 stage to fit.
+function fit() {
+  stageEl.classList.toggle('in-picker', inPicker);
+  if (inPicker) stageEl.style.setProperty('--fit', String(Math.min(innerWidth / 1920, innerHeight / 1080)));
+}
+window.addEventListener('resize', fit);
+fit();
+
+// =============================================================================
+// [OSW] LOOK
+// =============================================================================
+// What to show: the picker's preview, else the saved look, else the
+// component's own defaults.
+function currentLook() {
+  return previewStyle || savedStyle || (hasLeaderboard() ? OSWLeaderboard.defaults() : null);
+}
+
+let replayTimer = null;
+function applyLook() {
+  if (!window.OSWPanels || !hasLeaderboard()) return;
+  // update() only re-applies what changed, so effects don't restart on every
+  // tweak, and it tells us which settings changed ("lb.position").
+  const changed = OSWLeaderboard.update(root, currentLook()) || [];
+  // Settings only the ENTRANCE shows: play the sample again so you see them.
+  if (inPicker && changed.some(k => OSWLeaderboard.REPLAY_KEYS.includes(k))) {
+    // Wait a moment: dragging a slider sends many changes, replay once.
+    clearTimeout(replayTimer);
+    replayTimer = setTimeout(playSample, 350);
+  }
+}
+
+function libraryReady() {
+  if (ready) return;
+  ready = true;
+  applyLook();
+  whenReady.splice(0).forEach(fn => fn());
+  if (inPicker) playSample();
+}
+
+// ★ LEADERBOARD: in the picker, a made-up board stays up ("manual" hold) so
+// you can style it.
+function playSample() {
+  if (!ready || !inPicker) return;
+  OSWLeaderboard.stop(root);
+  OSWLeaderboard.handle(root, Object.assign(OSWLeaderboard.sample(sampleBoard, 12), { hold: 'manual' }));
+}
+
+// =============================================================================
+// [OSW] TALKING TO THE STYLE PICKER (postMessage)
+// =============================================================================
+window.addEventListener('message', (ev) => {
+  const m = ev.data;
+  if (!m || typeof m !== 'object') return;
+  const reply = (msg) => { if (ev.source) ev.source.postMessage(msg, '*'); };
+  // Questions that need the component wait until it has loaded.
+  const answer = (fn) => (ready ? fn() : whenReady.push(fn));
+
+  if (m.type === 'osw-style-preview') { previewStyle = m.style || null; applyLook(); }
+  else if (m.type === 'osw-style-preview-end') { previewStyle = null; applyLook(); }
+
+  else if (m.type === 'osw-get-look') answer(() => {
+    // No saved look = what's on stream is the component's defaults, so
+    // "Keep its look" keeps exactly that.
+    const look = savedStyle || OSWLeaderboard.defaults();
+    reply({ type: 'osw-look', widget: CONFIG.widgetId, style: look, from: savedStyle ? 'saved' : 'settings' });
+  });
+
+  else if (m.type === 'osw-get-alerts') answer(() => {
+    // ★ LEADERBOARD: each board is an alert "kind", so the Alerts tab gives
+    // every board its own color, headline and celebration.
+    reply({ type: 'osw-alerts', widget: CONFIG.widgetId, kinds: OSWLeaderboard.kinds(), defaults: OSWLeaderboard.DEFAULT_LOOK.alerts });
+  });
+
+  else if (m.type === 'osw-get-options') answer(() => {
+    // The Leaderboard tab: designs, their sections and fields, defaults.
+    reply(Object.assign({ type: 'osw-options', widget: CONFIG.widgetId }, OSWLeaderboard.describe()));
+  });
+
+  else if (m.type === 'osw-test-alert') answer(() => {
+    // ★ LEADERBOARD: show that board. It stays up, so you can keep styling it.
+    sampleBoard = m.kind || sampleBoard;
+    playSample();
+  });
+});
+
+// =============================================================================
+// STREAMER.BOT CONNECTION  (same steps as the Info Panel)
+// =============================================================================
+console.log(`[Leaderboard] Script loaded. Connecting to ws://${CONFIG.sbHost}:${CONFIG.sbPort} ...`);
+
+if (typeof StreamerbotClient === 'undefined') {
+  console.error('[Leaderboard] StreamerbotClient is not defined — the streamerbot-client.js script tag failed to load. Check your internet connection / that cdn.jsdelivr.net isn\'t blocked.');
+  oswReport('client-missing');
+} else {
+  oswReport('connecting', CONFIG.sbHost + ':' + CONFIG.sbPort);
+}
+
+// A remembered library can start the page before Streamer.bot answers.
+OSWLib.booting.then((ok) => { if (ok && window.OSWPanels && hasLeaderboard()) libraryReady(); });
+
+const client = (typeof StreamerbotClient === 'undefined') ? null : new StreamerbotClient({
+  host: CONFIG.sbHost,
+  port: CONFIG.sbPort,
+  password: CONFIG.sbPassword,
+  subscribe: { General: ['Custom'] },
+  onConnect: async () => {
+    console.log('[Leaderboard] Connected to Streamer.bot');
+    oswReport('connected');
+    try {
+      await client.subscribe({ General: ['Custom'] });
+    } catch (err) {
+      console.warn('[Leaderboard] Subscribe call failed:', err);
+    }
+    // [OSW] Make sure the panel library (and the component) is loaded and current.
+    const lib = await OSWLib.ensure(client);
+    if (lib === 'missing' && OSWLib.loadFailed) oswReport('library-blocked', OSWLib.loadFailed);
+    else if (lib === 'missing' && OSWLib.timedOut) oswReport('library-timeout', OSWLib.timedOut);
+    else oswReport('library-' + lib, OSWLib.version || '');
+    if (lib === 'reloading') return;
+    if (lib === 'missing') {
+      console.error('[Leaderboard] The OSW panel library is not available. Add the "OSW Panels" action (OSWTools.dll) in Streamer.bot.');
+      OSWLib.showMissing();
+      return;
+    }
+
+    // Register where this overlay lives, so the picker can preview it.
+    // Never from inside the picker's frame: that copy runs from another address.
+    if (window.top === window) client.doAction({ name: 'OSW Panels' }, {
+      op: 'register', widget: CONFIG.widgetId, name: CONFIG.widgetName, url: location.href,
+      host: CONFIG.sbHost, port: String(CONFIG.sbPort), password: CONFIG.sbPassword || '',
+    })
+      .then((r) => console.log('[OSW] register sent:', CONFIG.widgetId, r))
+      .catch((e) => console.warn('[OSW] register failed (is the "OSW Panels" action there and enabled?):', e));
+
+    const lookAnswer = await oswAsk({ op: 'getLook', widget: CONFIG.widgetId });
+    if (!lookAnswer) console.warn('[Leaderboard] No answer about the saved look yet; using the default look for now.');
+    libraryReady();
+    applyLook();
+  },
+  onDisconnect: () => {
+    console.warn('[Leaderboard] Disconnected from Streamer.bot. Retrying automatically...');
+  },
+  onError: (err) => {
+    oswReport('ws-error', CONFIG.sbHost + ':' + CONFIG.sbPort);
+    console.error('[Leaderboard] Streamer.bot WebSocket error:', err, `— is Streamer.bot running and its WebSocket Server enabled on port ${CONFIG.sbPort}?`);
+  },
+});
+
+
+
+const oswWaiters = new Map();
+function oswAsk(args, ms = 3000) {
+  const requestId = CONFIG.widgetId + '-' + Math.random().toString(36).slice(2, 10);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { oswWaiters.delete(requestId); resolve(null); }, ms);
+    oswWaiters.set(requestId, (answer) => { clearTimeout(timer); oswWaiters.delete(requestId); resolve(answer); });
+    client.doAction({ name: 'OSW Panels' }, Object.assign({ requestId }, args))
+      .catch((e) => console.warn('[Leaderboard] Could not run the "OSW Panels" action (' + args.op + '):', e));
+  });
+}
+
+if (client) client.on('General.Custom', (payload) => {
+  const inner = payload && payload.data;
+  if (!inner) return;
+
+  if (inner.requestId && oswWaiters.has(inner.requestId)) oswWaiters.get(inner.requestId)(inner);
+
+  // ★ LEADERBOARD: a board from the DLL hub: show, update or hide. The
+  // component does the rest. Not in the picker's frame, where a real board
+  // would push the sample away while you're styling it.
+  if (inner.event === 'OSW_Leaderboard') {
+    if (inPicker) return;
+    if (ready) OSWLeaderboard.handle(root, inner);
+    else console.warn('[Leaderboard] A board arrived before the panel library was loaded; skipped.');
+  }
+  // [OSW] A look for this widget: saved in the style picker, or the answer
+  // to oswAsk({ op: "getLook" }). Either way, show it right away.
+  else if (inner.event === 'OSW_Style' && inner.widget === CONFIG.widgetId) {
+    savedStyle = inner.style || null;
+    if (inner.from === 'broken') console.warn('[Leaderboard] look.json has a mistake in it; using the default look. The Streamer.bot log says where.');
+    console.log('[Leaderboard] Look ' + (inner.from === 'saved' ? 'updated from the style picker.' : 'loaded (' + (inner.from || 'file') + ').'));
+    applyLook();
+  }
+});
+</script>
+</body>
+</html>

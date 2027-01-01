@@ -1,0 +1,252 @@
+/* osw-leaderboard.css — the Leaderboard component (v0.1).
+   Needs osw-panels.css 1.9+ first. Ships next to it in OSWData/osw-panels/.
+   --------------------------------------------------------------------------
+   This file is LAYOUT only: where the board docks, how big rows are, and
+   where the rank, picture, name and score sit. The LOOK (shape, skin,
+   texture, colors, fonts) comes from osw-panels.css, because every row and
+   the header are real .osw-panel elements.
+
+   WHAT THE SCRIPT BUILDS
+     .osw-lb                      covers the whole browser source
+       .osw-lb__dock              the group of parts, parked on one edge
+         .osw-lb__head            which leaderboard this is
+         .osw-lb__view            the window the list shows through
+           .osw-lb__track         the part that moves when scrolling
+             .osw-lb__set         the rows (twice, for an endless loop)
+               .osw-lb__row
+
+   Two designs use the same parts:
+     strips   header and rows are separate panels
+     card     one panel (.osw-lb__card) holds the header and the rows
+
+   SIZES. Everything inside a row is written in em or as a share of --lb-row,
+   so one number (the row height) scales the whole board.
+   ========================================================================== */
+.osw-lb {
+  /* Written by the script from look.lb. The values here are fallbacks. */
+  --lb-row: 72px;                  /* row height: the master size            */
+  --lb-w: 430px;                   /* board width   (left / right)           */
+  --lb-card: 340px;                /* one entry's width (top / bottom)       */
+  --lb-gap: 8px;                   /* space between rows                     */
+  --lb-edge: 24px;                 /* distance from the screen edge          */
+  --lb-fade: clamp(3px, var(--lb-gap), 14px);   /* soft edge where a scrolling list ends.
+                                      Never taller than the gap, or rows would
+                                      show through the header.              */
+
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; padding: var(--lb-edge);
+  box-sizing: border-box; pointer-events: none;
+}
+.osw-lb *, .osw-lb *::before, .osw-lb *::after { box-sizing: border-box; }
+.osw-lb [hidden] { display: none !important; }
+
+/* ==========================================================================
+   1. DOCKING — four positions, two directions
+   --------------------------------------------------------------------------
+   data-orient="v"  left / right   a column
+   data-orient="h"  top / bottom   a row
+   data-align       where along that edge: start, center or end
+   One flex container does all 12 combinations: one axis picks the edge, the
+   other picks the spot along it.
+   ========================================================================== */
+.osw-lb__dock { display: flex; gap: var(--lb-gap); min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; }
+.osw-lb[data-orient="v"] .osw-lb__dock { flex-direction: column; width: var(--lb-w); }
+.osw-lb[data-orient="h"] .osw-lb__dock { flex-direction: row; align-items: center; }
+
+.osw-lb[data-position="left"]   { justify-content: flex-start; }
+.osw-lb[data-position="right"]  { justify-content: flex-end; }
+.osw-lb[data-position="top"]    { align-items: flex-start; }
+.osw-lb[data-position="bottom"] { align-items: flex-end; }
+.osw-lb[data-orient="v"][data-align="start"]  { align-items: flex-start; }
+.osw-lb[data-orient="v"][data-align="center"] { align-items: center; }
+.osw-lb[data-orient="v"][data-align="end"]    { align-items: flex-end; }
+.osw-lb[data-orient="h"][data-align="start"]  { justify-content: flex-start; }
+.osw-lb[data-orient="h"][data-align="center"] { justify-content: center; }
+.osw-lb[data-orient="h"][data-align="end"]    { justify-content: flex-end; }
+
+/* Built but not shown yet: hidden, while still having a size to measure.
+   Between boards the script removes the parts completely. */
+.osw-lb__dock { visibility: hidden; }
+.osw-lb--live .osw-lb__dock { visibility: visible; }
+
+/* ==========================================================================
+   2. THE LIST
+   ========================================================================== */
+.osw-lb__view { position: relative; min-width: 0; min-height: 0; flex: 0 0 auto; }
+.osw-lb__track, .osw-lb__set { display: flex; gap: var(--lb-gap); }
+.osw-lb__set { position: relative; flex: 0 0 auto; }
+.osw-lb[data-orient="v"] :is(.osw-lb__track, .osw-lb__set) { flex-direction: column; }
+.osw-lb[data-orient="h"] :is(.osw-lb__track, .osw-lb__set) { flex-direction: row; align-items: center; }
+.osw-lb[data-orient="h"] .osw-lb__track { width: max-content; }
+
+/* Scrolling: only the list's ENDS may be cut off. The sides have to stay
+   open, or a row sliding in from off screen (and every glow) would be cut
+   too. So the window is made wider than the list: padding pushes its edge
+   out to the screen edge, and an equal negative margin cancels the space
+   that would take up. The mask then fades the two ends only. */
+.osw-lb.is-scrolling .osw-lb__view { --_side: calc(var(--lb-edge) + 60px); }
+.osw-lb.is-scrolling[data-design="card"] .osw-lb__view { --_side: 8px; }
+.osw-lb.is-scrolling[data-orient="v"] .osw-lb__view {
+  height: calc(var(--lb-view) + var(--lb-fade) * 2);
+  width: calc(100% + var(--_side) * 2);
+  margin: calc(var(--lb-fade) * -1) calc(var(--_side) * -1);
+  padding: var(--lb-fade) var(--_side);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--lb-fade) calc(100% - var(--lb-fade)), transparent);
+          mask-image: linear-gradient(to bottom, transparent, #000 var(--lb-fade) calc(100% - var(--lb-fade)), transparent);
+}
+.osw-lb.is-scrolling[data-orient="h"] .osw-lb__view {
+  width: calc(var(--lb-view) + var(--lb-fade) * 2);
+  margin: calc(var(--_side) * -1) calc(var(--lb-fade) * -1);
+  padding: var(--_side) var(--lb-fade);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--lb-fade) calc(100% - var(--lb-fade)), transparent);
+          mask-image: linear-gradient(to right, transparent, #000 var(--lb-fade) calc(100% - var(--lb-fade)), transparent);
+}
+
+/* ==========================================================================
+   3. HEADER + ROWS
+   --------------------------------------------------------------------------
+   --lb-k is a size multiplier. The script sets it on #1 ("Make #1 bigger").
+   ========================================================================== */
+.osw-lb__head, .osw-lb__row {
+  --_h: calc(var(--lb-row) * var(--lb-k, 1));
+  height: var(--_h);
+  flex: 0 0 auto;
+  font-size: calc(var(--_h) * .3 * var(--osw-font-scale, 1));
+  line-height: 1.15;
+}
+.osw-lb[data-orient="v"] .osw-lb__row { width: 100%; }
+.osw-lb[data-orient="h"] .osw-lb__row { width: calc(var(--lb-card) * var(--lb-k, 1)); }
+.osw-lb[data-orient="h"] .osw-lb__head { max-width: 420px; }
+
+/* Library sizes are tuned for an 88px Info Panel. Rows are smaller, so give
+   them tighter defaults. A value saved in the look is written inline, so it
+   still wins over these.
+   The picture also gives way when a shape eats into the row's height (top
+   tab, cloud): --osw-safe-t/-b are the insets the library measured. */
+.osw-lb .osw-panel:is(.osw-lb__head, .osw-lb__row) {
+  --osw-pad-x: 12px;
+  --osw-pad-y: 4px;
+  --osw-chamfer: 18px;
+  --osw-notch: 12px;
+  --osw-step: 6px;
+  --osw-scoop: 12px;
+  --osw-tab-h: 12px;
+  --osw-frame-w: 2px;
+  --osw-safe-gap: 5px;
+}
+.osw-lb__head, .osw-lb__row {
+  --osw-icon-size: max(18px, min(var(--_h) * .74, var(--_h) - var(--osw-safe-t, 0px) - var(--osw-safe-b, 0px)));
+}
+.osw-lb .osw-lb__line { display: flex; align-items: center; gap: .62em; min-width: 0; height: 100%; width: 100%; }
+.osw-lb__row.osw-panel > .osw-panel__content,
+.osw-lb__head.osw-panel > .osw-panel__content { gap: .62em; }
+
+/* ---- header: which leaderboard this is ---- */
+.osw-lb__head { position: relative; z-index: 4; }          /* rows scroll under it */
+.osw-lb__head .osw-title { font-size: 1.2em; }
+.osw-lb__head .osw-sub { font-size: .74em; }
+.osw-lb__head .osw-icon { color: color-mix(in oklab, var(--osw-accent) 45%, #fff); }
+
+/* ---- rank ---- */
+.osw-lb__rank {
+  flex: 0 0 auto; min-width: 1.62em; text-align: center; position: relative;
+  font-weight: 800; font-variant-numeric: tabular-nums; color: var(--osw-text-dim);
+}
+.osw-lb__rank b { display: block; font-weight: inherit; }
+/* Medals: one metal per class, shared by the chip's gradient and its ring. */
+.osw-lb__rank.is-medal b {
+  width: 1.62em; height: 1.62em; margin: 0 auto; border-radius: 50%;
+  display: grid; place-items: center; line-height: 1; color: #17120a; text-shadow: none;
+  background: linear-gradient(145deg, #fff 0%, var(--_m) 38%, color-mix(in oklab, var(--_m) 62%, #000) 100%);
+  box-shadow: inset 0 0 0 .09em color-mix(in oklab, var(--_m) 55%, #fff), 0 .06em .2em rgb(0 0 0 / .5);
+}
+.osw-lb__row[data-rank="1"] { --_m: #f2b632; }
+.osw-lb__row[data-rank="2"] { --_m: #b9c0ca; }
+.osw-lb__row[data-rank="3"] { --_m: #c67d45; }
+
+/* ---- profile picture + platform badge ----
+   The picture is a library .osw-icon, so the picker's icon shapes (hexagon,
+   shield, diamond...) work on it. Those shapes are cut with clip-path, which
+   cuts an element's children too. So the badge can't live inside the icon:
+   both sit in this wrapper, and the badge is placed on its lower right. */
+.osw-lb__face { position: relative; flex: 0 0 auto; width: var(--osw-icon-size); height: var(--osw-icon-size); }
+.osw-lb__badge {
+  position: absolute; right: -9%; bottom: -7%; z-index: 2;
+  width: 44%; height: 44%; min-width: 14px; min-height: 14px; border-radius: 50%;
+  display: grid; place-items: center; overflow: hidden;
+  background: #0d0d10;
+  box-shadow: 0 0 0 max(1.5px, .07em) color-mix(in oklab, var(--_brand, #fff) 70%, #fff);
+}
+.osw-lb__badge > * { display: block; width: 76%; height: 76%; object-fit: contain; }
+.osw-lb__badge svg { display: block; width: 100%; height: 100%; }
+
+/* ---- name, detail, score ---- */
+.osw-lb__row .osw-title { font-size: 1em; }
+.osw-lb__row .osw-sub { font-size: .7em; }
+.osw-lb__score { flex: 0 0 auto; text-align: right; line-height: 1.05; white-space: nowrap;
+  -webkit-text-stroke: var(--osw-stroke-w) var(--osw-stroke-color); paint-order: stroke fill; text-shadow: var(--osw-text-shadow); }
+.osw-lb__num { display: block; font-weight: 800; font-size: 1.1em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.osw-lb__under { display: flex; align-items: baseline; justify-content: flex-end; gap: .35em; }
+.osw-lb__unit { font-size: .58em; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--osw-text-dim); }
+
+/* ---- movement since last time ---- */
+.osw-lb__move { font-size: .6em; font-weight: 800;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.osw-lb__move[data-dir="up"]   { color: #4ade80; }
+.osw-lb__move[data-dir="down"] { color: #fb7185; }
+.osw-lb__move[data-dir="new"]  { color: #fbbf24; letter-spacing: .04em; }
+
+/* ---- score meter: each row filled in proportion to #1 ----
+   In the strips design it's placed inside the panel's fill layer, which is
+   already cut to the shape, so a hexagon row gets a hexagon meter. */
+.osw-lb__meter { position: absolute; inset: 0; z-index: 0; transform-origin: 0 50%;
+  scale: var(--lb-share, 0) 1; transition: scale .6s cubic-bezier(.22, 1, .36, 1);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--osw-accent) 14%, transparent), color-mix(in srgb, var(--osw-accent) 46%, transparent)); }
+.osw-lb.is-mirrored .osw-lb__meter { transform-origin: 100% 50%; rotate: 0deg;
+  background: linear-gradient(270deg, color-mix(in srgb, var(--osw-accent) 14%, transparent), color-mix(in srgb, var(--osw-accent) 46%, transparent)); }
+
+/* ---- mirrored (right side): pictures sit by the screen edge ---- */
+.osw-lb.is-mirrored :is(.osw-lb__row > .osw-panel__content, .osw-lb__row > .osw-lb__line,
+  .osw-lb__head > .osw-panel__content, .osw-lb__head > .osw-lb__line) { flex-direction: row-reverse; }
+.osw-lb.is-mirrored .osw-stack { text-align: right; }
+.osw-lb.is-mirrored .osw-lb__score { text-align: left; }
+.osw-lb.is-mirrored .osw-lb__under { flex-direction: row-reverse; }
+
+/* #1 paints above its neighbours, so a burst on it isn't covered by them. */
+.osw-lb__row[data-first] { z-index: 2; }
+.osw-lb__row.is-climbing { z-index: 3; }
+
+/* ==========================================================================
+   4. CARD DESIGN — one panel around everything
+   ========================================================================== */
+.osw-lb__card { max-height: 100%; }
+.osw-lb .osw-lb__card { --osw-pad-x: 16px; --osw-pad-y: 12px; }
+.osw-lb[data-orient="v"] .osw-lb__card { width: 100%; }
+.osw-lb__card > .osw-panel__content { gap: var(--lb-gap); }
+.osw-lb[data-orient="v"] .osw-lb__card > .osw-panel__content { flex-direction: column; align-items: stretch; }
+/* The card's measured insets are for the card. CSS variables inherit, so
+   without this its rows would read them too and shrink their pictures. */
+.osw-lb[data-design="card"] :is(.osw-lb__head, .osw-lb__row) { --osw-safe-t: 0px; --osw-safe-b: 0px; }
+/* These rows aren't panels, so the list itself separates them. */
+.osw-lb[data-design="card"] .osw-lb__row { position: relative; border-radius: 6px; }
+.osw-lb[data-design="card"] .osw-lb__row::before { content: ""; position: absolute; background: color-mix(in srgb, var(--osw-text) 14%, transparent); }
+.osw-lb[data-design="card"][data-orient="v"] .osw-lb__row::before { left: 0; right: 0; top: calc(var(--lb-gap) / -2); height: 1px; }
+.osw-lb[data-design="card"][data-orient="h"] .osw-lb__row::before { top: 18%; bottom: 18%; left: calc(var(--lb-gap) / -2); width: 1px; }
+.osw-lb[data-design="card"] .osw-lb__line { position: relative; z-index: 1; padding: 0 .3em; }
+.osw-lb[data-design="card"][data-orient="h"] .osw-lb__line { padding: 0 .7em; }
+.osw-lb[data-design="card"] .osw-lb__meter { border-radius: 6px; }
+
+/* ==========================================================================
+   5. SKIN FIT — library skins that expect the icon to be the first thing
+   ========================================================================== */
+/* badge: widen the accent slab so it covers the rank AND the picture. */
+.osw-lb__row.osw-skin--badge > .osw-panel__content { gap: .62em; }
+.osw-lb__row.osw-skin--badge > .osw-panel__fill::before { width: calc(var(--osw-pad-l) + var(--osw-icon-size) + 3.1em); }
+.osw-lb__row.osw-skin--badge .osw-lb__rank:not(.is-medal) { color: #fff; }
+.osw-lb.is-mirrored .osw-lb__row.osw-skin--badge > .osw-panel__fill::before { left: auto; right: 0; clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%); }
+/* header band: too tall for a short row. */
+.osw-lb__row.osw-skin--header > .osw-panel__fill::before,
+.osw-lb__row.osw-skin--header > .osw-panel__fill::after { height: 14%; }
+/* slash and shards draw inside the ends: keep the rank and score clear. */
+.osw-lb .osw-panel:is(.osw-lb__head, .osw-lb__row).osw-skin--slash  { --osw-pad-l: 40px; --osw-pad-r: 40px; }
+.osw-lb .osw-panel:is(.osw-lb__head, .osw-lb__row).osw-skin--shards { --osw-pad-l: 30px; --osw-pad-r: 30px; }

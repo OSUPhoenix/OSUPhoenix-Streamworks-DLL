@@ -20,6 +20,19 @@ namespace OSWTools.Data
     ///   to different files don't block each other unnecessarily.
     ///
     /// This class is internal — your tools use OSWData, not SafeWriter directly.
+    ///
+    /// ★ 2026-12-15 — EVERY await HAS .ConfigureAwait(false) (deadlock fix)
+    ///   OSWData.Save (the non-async version) waits for WriteAsync with
+    ///   .GetAwaiter().GetResult(). When that wait happened on a WINDOW's
+    ///   thread (the stream popup's buttons), each "await" here tried to come
+    ///   back to that same window thread to continue... but the thread was
+    ///   busy waiting for us. Each side waited on the other forever: the
+    ///   window froze, this file's lock was never released, and every later
+    ///   save of that file (and every action that needed it) hung until
+    ///   Streamer.bot was restarted.
+    ///   ConfigureAwait(false) means "carry on on any free thread, don't come
+    ///   back to the caller's thread". We never touch a window in here, so
+    ///   that's always safe, and the wait can always finish.
     /// </summary>
     internal static class SafeWriter
     {
@@ -35,10 +48,10 @@ namespace OSWTools.Data
         public static async Task WriteAsync(string filePath, string content)
         {
             SemaphoreSlim semaphore = GetLock(filePath);
-            await semaphore.WaitAsync();
+            await semaphore.WaitAsync().ConfigureAwait(false);
             try
             {
-                await WriteAtomicAsync(filePath, content);
+                await WriteAtomicAsync(filePath, content).ConfigureAwait(false);
             }
             finally
             {
@@ -60,10 +73,10 @@ namespace OSWTools.Data
             if (!File.Exists(filePath)) return null;
 
             SemaphoreSlim semaphore = GetLock(filePath);
-            await semaphore.WaitAsync();
+            await semaphore.WaitAsync().ConfigureAwait(false);
             try
             {
-                return await ReadAllTextAsync(filePath);
+                return await ReadAllTextAsync(filePath).ConfigureAwait(false);
             }
             finally
             {
@@ -110,8 +123,8 @@ namespace OSWTools.Data
             byte[] bytes = Encoding.UTF8.GetBytes(content);
             using (FileStream fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                await fs.WriteAsync(bytes, 0, bytes.Length);
-                await fs.FlushAsync();
+                await fs.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+                await fs.FlushAsync().ConfigureAwait(false);
             }
 
             // Step 2: Back up the current file if it exists
@@ -128,7 +141,7 @@ namespace OSWTools.Data
         {
             using (StreamReader sr = new StreamReader(filePath, Encoding.UTF8))
             {
-                return await sr.ReadToEndAsync();
+                return await sr.ReadToEndAsync().ConfigureAwait(false);
             }
         }
 

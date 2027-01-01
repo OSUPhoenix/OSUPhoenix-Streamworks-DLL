@@ -22,6 +22,49 @@
       on stream.
     - Save calls the "OSW Panels" action (op: save), then waits for the
       OSW_Style broadcast to come back as confirmation.
+
+  SHARED THEME (picker 2.0)
+    - "All widgets" edits ONE theme. Every widget that follows it shows it.
+      Each widget's tab edits that widget only: what it changes is recorded
+      as its own ("changed here"); everything else keeps following the theme.
+      Think CSS: the theme is the base rule, a widget's changes are more
+      specific rules that win only where they're set.
+        effective look = { ...theme, ...widget's changes, ...widget's own }
+      "Own" = settings only that widget has (alerts, the Achievements coin...).
+    - Files (no C# changes: the existing save/getLook ops do it all):
+        OSWData/_theme/look.json      the theme, saved as a widget "_theme"
+        OSWData/<folder>/look.json    each widget's FULL look, exactly what
+                                      overlays read, plus "_overrides": the
+                                      names of the settings it changed.
+      One Save sends the theme and every changed widget in one call.
+    - A widget with no saved look keeps its Streamer.bot settings until you
+      link it (its tab offers "Use the shared theme").
+    - First open after updating: the theme starts from one widget's saved
+      look, and every other widget's differences become its own changes, so
+      nothing on stream changes.
+
+  CHANGES IN 2.0  (search the code for these tags)
+    [LINKED]       theme + per-widget changes: model, absorb(), pendingWrites(),
+                   scope tabs, the All widgets wall, source badges
+    [PAINT]        fill / frame / texture color: solid, gradient (2-3 stops),
+                   Accent -> Accent 2, or custom CSS
+    [SHADOW]       text shadow builder: kind + size + strength (+ color/offset)
+    [SHAPEFIELDS]  only the sizes the chosen shape uses: slant (chamfer),
+                   corner radius, notch, stair, scoop inset, corner cut, tab
+    [SKINFIELDS]   glow strength (library 1.9 --osw-glow), echo gap/outline,
+                   wing width
+    [ALERTS]       per widget; achievement types get celebrations (confetti,
+                   coins...) too; a widget can send its own default table
+    [GUIDE]        the "How it works" overview (first open, then "? How it works")
+    [OPTIONS]      a widget's OWN tab, drawn from what its overlay describes
+                   ('osw-get-options'): Achievements -> design (Coin Pop &
+                   Stretch...), coin placement, bounce, coin images, glow
+                   arcs, text layout
+    [CATALOG]      panel widgets this streamer doesn't have yet, from the
+                   product registry (op "catalog"): "Not installed" cards
+                   previewed in THEIR theme, with a link to the shop page
+    removed        the "apply to all" toggle (the shared theme replaces it)
+    DevTools       OSWPicker.state() shows the model and what Save would write
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow+Semi+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
@@ -208,6 +251,116 @@
   .toast { position: fixed; right: 16px; bottom: 16px; background: var(--metal); color: var(--ink); font-weight: 600; padding: 8px 14px; border-radius: 3px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+  /* ---- [LINKED] scope bar: All widgets + one tab per widget ---- */
+  .scopes { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px 0; }
+  .scope { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 150px;
+    padding: 9px 16px 10px; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; }
+  .scope b { font: 600 15px var(--f-display); letter-spacing: .04em; }
+  .scope small { font: 400 12px var(--f-body); color: var(--muted); }
+  .scope[aria-selected=true] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset, 0 0 18px rgba(224,18,29,.22); }
+  .scope.all b::before { content: "\25C6  "; color: var(--red-hi); }
+  .scope.unlinked small { font-style: italic; color: var(--silver-3); }
+  .scope .dot { position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+  /* ---- [LINKED] where a setting's value comes from ---- */
+  .f > span:first-child { flex-wrap: wrap; gap: 4px 8px; }
+  .src { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .src .b { font: 500 11px var(--f-body); padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; background: none; }
+  .src .b.here { color: #fff; border-color: rgba(224,18,29,.65); background: rgba(224,18,29,.24); }
+  .src button { padding: 1px 8px; font: 500 11px var(--f-body); border-radius: 99px; white-space: nowrap; }
+  button.b.here:hover { border-color: var(--silver-2); }
+  .srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px;
+    background: rgba(255,255,255,.02); }
+  .srcbar .lbl { font: 600 12px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--silver-2); }
+  .srcbar .src { margin-left: 0; }
+  .scope-note { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line-2); border-left: 3px solid var(--warn); border-radius: 3px;
+    background: rgba(232,176,74,.06); font-size: 13px; display: grid; gap: 8px; }
+  .scope-note b { font: 600 14px var(--f-display); letter-spacing: .02em; }
+  .scope-note.info { border-left-color: var(--silver-2); background: rgba(255,255,255,.03); }
+
+  /* ---- [LINKED] the "All widgets" preview wall: every widget, each with room around it ---- */
+  .wall { display: grid; gap: 14px; }
+  .tile { position: relative; border: 1px solid var(--line-2); border-radius: 6px; padding: 34px 16px 16px; background: rgba(255,255,255,.015); cursor: pointer; }
+  .tile:hover { border-color: var(--silver-3); }
+  .tile:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+  .tile .tname { position: absolute; left: 14px; right: 14px; top: 8px; display: flex; align-items: center; gap: 10px;
+    font: 600 13px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--silver-2); }
+  .tile .tname small { font: 400 12px var(--f-body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+  .tile .tname button { margin-left: auto; padding: 2px 10px; font: 500 12px var(--f-body); text-transform: none; letter-spacing: 0; }
+  .tile .stage { height: 210px; }
+  .tile iframe { pointer-events: none; }        /* a click opens the widget's tab instead */
+
+  /* ---- [OPTIONS] a widget's own tab ---- */
+  .design-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; grid-column: 1 / -1; }
+  .design-card { display: grid; gap: 4px; text-align: left; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--sunken); }
+  .design-card b { font: 600 14px var(--f-display); letter-spacing: .03em; }
+  .design-card small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .design-card[aria-pressed=true] { border-color: var(--red); box-shadow: 0 0 0 1px var(--red) inset; }
+  .imgslot { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; }
+  .imgslot .thumb { width: 64px; height: 64px; border-radius: 50%; border: 1px solid var(--line-2);
+    background: repeating-conic-gradient(#333 0 25%, #222 0 50%) 0 0/12px 12px; background-size: cover; background-position: center; }
+  .imgslot .info { display: grid; gap: 6px; }
+  .imgslot .info small { color: var(--muted); font-size: 12px; }
+  .imgslot .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .imgslot label.btnlike { display: inline-flex; align-items: center; padding: 5px 12px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--raised); cursor: pointer; font-size: 13px; }
+  .imgslot input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+  /* ---- [CATALOG] widgets they don't have yet, shown in their own theme ---- */
+  .scope.more { border-style: dashed; min-width: 0; }
+  .scope.more b::before { content: "+  "; color: var(--red-hi); }
+  .shop { margin-top: 22px; display: grid; gap: 12px; }
+  .shop-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .shop-head h2 { margin: 0; font: 600 15px var(--f-display); letter-spacing: .1em; text-transform: uppercase; color: var(--silver-1); }
+  .shop-head small { color: var(--muted); font-size: 12px; }
+  .shop-head button { margin-left: auto; padding: 3px 10px; font-size: 12px; }
+  .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .shop-card { display: grid; grid-template-rows: auto 1fr; border: 1px dashed var(--line-2); border-radius: 6px; overflow: hidden; background: rgba(255,255,255,.012); }
+  .shop-card .stage { height: 130px; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); }
+  .shop-card .stage > .osw-panel { position: absolute; left: 24px; right: 24px; top: 50%; translate: 0 -50%; width: auto; height: 64px; font-size: 15px; }
+  .shop-card .body { padding: 12px 14px 14px; display: grid; gap: 8px; align-content: start; }
+  .shop-card .name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font: 600 15px var(--f-display); letter-spacing: .04em; }
+  .shop-card p { margin: 0; font-size: 13px; color: var(--silver-2); }
+  .shop-card .badge { padding: 1px 8px; border-radius: 999px; font: 600 11px var(--f-body); letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line-2); color: var(--silver-2); }
+  .shop-card .badge.missing { color: #ffd2d4; border-color: rgba(224,18,29,.6); background: rgba(224,18,29,.12); }
+  .shop-card .badge.installed { color: #c9f2d2; border-color: rgba(70,190,110,.55); background: rgba(70,190,110,.1); }
+  .shop-card .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+  .shop-card a.btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 3px; text-decoration: none;
+    font: 600 13px var(--f-body); border: 1px solid var(--line-2); color: var(--fg); background: var(--raised); }
+  .shop-card a.btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  .shop-card a.btn:hover { filter: brightness(1.12); }
+  .shop-card .upd { font-size: 12px; color: var(--warn); }
+
+  /* ---- [GRADIENT] paint editor (fill / frame / texture color) ---- */
+  .paint-prev { height: 14px; border-radius: 3px; border: 1px solid var(--line-2); margin-top: 2px; }
+  /* [PAINT] kind select + its controls on one wrapping row */
+  .paint-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .paint-row .pp { display: contents; }
+  .paint-row input[type=color] { width: 38px; height: 30px; padding: 2px; }
+  .paint-row input[type=text] { flex: 1; min-width: 160px; }
+  .knob { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .knob input[type=range] { width: 92px; }
+  .knob output { min-width: 34px; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .shadow-prev { margin-top: 4px; padding: 8px 12px; border-radius: 3px; background: #3a3a44; font: 700 20px var(--f-display); color: #fff; }
+
+  /* ---- [GUIDE] how it works ---- */
+  .guide { max-width: 720px; width: calc(100% - 32px); background: var(--raised); color: var(--fg); border: 1px solid var(--line-2);
+    border-top: 2px solid var(--red); border-radius: 6px; padding: 22px 24px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .guide::backdrop { background: rgba(0,0,0,.6); }
+  .guide h2 { margin: 0 0 4px; font: 600 22px var(--f-display); letter-spacing: .04em; }
+  .guide > p { margin: 0 0 14px; color: var(--muted); }
+  .guide .map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 18px; position: relative; padding-top: 58px; }
+  .guide .map .t { position: absolute; left: 50%; top: 0; transform: translateX(-50%); padding: 8px 18px; border: 1px solid var(--red);
+    border-radius: 4px; font: 600 14px var(--f-display); letter-spacing: .06em; background: rgba(224,18,29,.12); white-space: nowrap; }
+  .guide .map::before { content: ""; position: absolute; left: 16.6%; right: 16.6%; top: 46px; height: 12px;
+    border: 1px solid var(--silver-3); border-bottom: 0; border-radius: 4px 4px 0 0; }
+  .guide .map div:not(.t) { border: 1px solid var(--line-2); border-radius: 4px; padding: 8px 10px; font: 600 13px var(--f-display); text-align: center; }
+  .guide .map small { display: block; font: 400 11.5px var(--f-body); color: var(--muted); margin-top: 3px; }
+  .guide .map .x small { color: #fff; }
+  .guide ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; }
+  .guide li::marker { color: var(--red-hi); font-weight: 700; }
+  .guide .row { margin-top: 18px; }
+  .spacer { flex: 1; }
 </style>
 
 <!-- Written by OSWTools.dll when it opens the picker. If it's missing (the
@@ -224,8 +377,8 @@
     <img alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAABwCAYAAADG4PRLAABY2klEQVR42u39d3hc1bX/AX/2OWe6Rl2yJFty773gQu+EYroJvYWEJEAqEEjIJQkpJISSCqmEltDBdAym2MbGHffeJEu2JKtL005Z7x+zZzwWMuHekPvLfd93nuc8kkYzp+zvXmuv9V1lK/5vvZQ+jJz3XED+hfOZOX97+lzyf2lA/tNfRs59uof5TCASiRTatl3keV6BmGaeKRICfPr/tlIq7rput2EYHZZltZeVlbXv2bMncZjzZUAVDer/H8D/AWiGHjyv1/0OAsYBE4AxwFCgCigGIp/y/D1AK9AA7AQ2AmuB9cCuXhJ4uHv5/wPYx70Yfcz6auBo4ERgJjAcCPT+cnFJCcFgCMuyxO/3i2VZEgj4MUwDx3ZIJBIqkYirVCql7JRNKpWiu7u792lSwDZgKfAOsBCo7UMbeP8palb9h9yDCThZfRgIDEomk2cC52rQ8np9J3fdU4Cac+llqv+AATi2rZRSGIYCEUQEpcBQ6UeNx2MS8AfYvWuXzH1xriilRET6Wg8zkroUeBF4RUtn5mX9i+vvZ/Ky/kOAcwCf6fef4dnOVclk8tRe6jAzUEbvgVbKQMQjFothGAau62IYCtcVxPNABE88DKUwDAMRlN/vp6cnptLfV2gAyTFgPH2diJb8E4G7lVJvGYbxiOu6r2pp/X8O5P8rAE390A5QbFnWla7rftFNpcYA5BcU0tXZ6Yh4GbVqHnYWpAWNRDyOPxDEtu2stHmeCyKYRhpkwzCwTBPLZ9Hd3fVprFzJUZdhETnHdd1zgE2WZf3ZcZxHgJacZ/pfV63G/wPgMhJVZFnWd4G1juPcLyJjhgwf6V1y7Zfcb37/h1LWr58FmEqpT6Xme7q7CQaDBAIBTNPENE18Ph9+vQ6apolhGCjDQDyhs7PzU2kJpZQJWGVlpXLppRe7Q4YM9oDRjuPcC6y1LOsObUBlpND8/0YJzMxqF7Asy/qS47rfcRynxuf3M2HKEc6s404wBg0bbhhK4fP7mXTEdOa9PFerSPefXiBrkCiF5fMhnkcae0GUR/pXwTAMfD4fXV1pCcxRn4dDEBFh/PhxaurUKebo0aPYs6fW+/DDpd7GjZuqHMe5C7jeMIxfeJ73EGD/b0qj9b+oLl3TNE8Skbsdx5kGcPRJpzonn3m2WVHV33Jdh0QsjieCUopps45m/muv4HrepxETYj09oBSmaaYHXb8Pkp4+AsoAwzAwLZNYLP6pbt7zPCzLYvLkScQTcRzXYcSI4caoUSOM2to6Wbp0mbt8+coBnuf92jCMq5VSt7uuO6/Xs/+fBdDS61yRUuqnrut+GWD46LHOeZdeaY4eP9GyUylSqSQiQjAcRimF57kMHj6SoSNGsXXTBgzDwNNAKqXSwGjJ8Ly03dFyoBkRwbJ8gGD6LFzHSVuhGGlzW0HA76ejvY22ttZDz6elMVciM9cdMWI4/Qf0JxGPEwoGs9cdOHCgGjp0iDVz5gx55ZXX3B07dk4B3jRN88+u696m10cr18L+d61J/y72xAVOVUrNFZFTC4uKvUu/+BW54vobzYr+A1QiHkcZBpbPh+WzsHy+tAQZBnnRKMlkkjUrlmFoqcodZBFJWy9AND+fqgHVTJg0GctnaX2ddiXS66GBMhQ+yyIQCJBIJNi4YROJROLQ82lADcM4RH3Onn0WNTXVuK6L5fNhmGljyDAMBCgtLVEzZkw3otGot2dPrSSTyanAHO1Tbunl4/7H+4G5auMuwzDu8DyPISNGOt/7+QNWQWERsZ4ePM8l1z7JqjtAPMGyLFpbmrn1+muIx2LZz0ULChg+cjQDhwyhsqo/lVX9KSgswDQtUskEqWSCeDyG6zgggiINtFKKQMCPz7Lw+6z0+Vtb2Newj9raOupqa9mzp5b29vZD7qmoqIg77/wewWDawhW9jpqmiee6eCK4rpvxX2lpaeX1199wli5dbjlpDfAz4Hs5Bo77n6xCM+qiDHgU+JyIeEop9tfvtQ40NVJYXIJpWfgNf3ZtEj3IGZ9APA/XdRlQM4ips45iy/p1TJkxi0nTpjNy7DjyCwro6eqicV8D9XW1rF2zmvq6Wro7Okh0dZHIAuil1R0KLItwOExeJEJeXh5l/cqprKqipqaGqdOmUlRYSFdXJ+vXb2DVylWsX7+RxsZGpk+fRnl5OV3d3YRCITwv7Y6orKviaRfFJJFIUFVVwXnnnWOtXLnacxwHpdTtIjINuAJo/KxVqvo3gDcBeFZTXg5gZdaS6kGD+dWjTx9Uf/rq4h1UiaKl0HMdPM/DTqaI5kcJBEPU7d7J6hXL2fjRSvZu30Z7cyOJeBwlEDBAGQpbgatVrqkUPs9LS50IjuPQYbuIgCFpkfAF/ESLixk0bBijx45h3LgxDKyuJpVKsWbNWkpKSigrK8UTD5/PBwKOY2OaFoahcJz0fSqV1pBKKX70o5+ydeu2zBrq6LHZCVwIrP4sQVSfMXgnA88AhRnwsnrVNHFdl/MuvZJvfP8uWg80Y1lWev3x0pIiSFoteR7hcARDKerr61i2eBHL3p1P7bZNJDq7EAMCfouwYRAMBMiPFpAAyts7OCGRoAoIuR5+QxEX4ZVQiM1lpSRdl/H79xOxTLb4fLQqaPdcnGQKO+HgAv5wiJohQ5g5cwYzZ82gf0UFyVSSRCKBZVkEAkEcxz7k4UUgkYhTVFTEE0/8gyeeePIQwytnLLqAi4A3PisQ1WcI3vnAkzqE437cQFIYpoF4Hr/882NMP/o4Ojva01an6+K5Lq7nEg6H8Txhw9qPeOuVF1m98H3iLc0oSxEIh8kzfRwXizNWhKkpm4dNk/eHDIH2Dt5oamQ08KBpsj8QIJJMcqvrsgk4rV85XjDIBbV1/EqEZhRbFDSaJsv9PtaZBnV4dCvoiiXodISCaB4TZ87k1FNPYtzYMZimSTwex+/3Zw0d0WtgIOBn/fqN3HLL7VqtSm8f081ZAy8DnvosQFSfEXhz9A2Rw1l+3DTVs3LAwME8/NI8TNPATtl4rkMwFAKBZUsW8cLjf2PdssX4UkkKImHyTJOTkikKUg6/Ki3nruZGvuZ5JIFZ0SjJykpa29uZ29TEFGBcXh57K/pRvW8/63p6WA5c2K+cwkgE2b+fdbE4m4GLo3kMdD1+G4sxCLjc5+PDYUOItBzA6OqkASEZd3BMg3HTpjHnoguYNWM6IkLKtvH5LFIpG8tKuyzXfuF6du/e01v6DnErc+i6y4C//6sgmp+F5CmlnskxkQ9Lz4kIls9He2sLjQ31nDL7PMTzKCotZfP6dTzw4zt59sFf0bWvjsHlZZjFpUxsbefpWJw5jstqpXizvB8blMGZ8RjFwGPBIHY0n07H5sjubsYCz1sWTdEohd3dfMW22Qq8mJ+HEfAzrKOLyx2HIDDNdRHg+34f202DZeEwTjSPwuYW/hZPUo2iMRzEjITYs2Mn7741ny07d1FdU8OIYUMxlIFhGOQX5PPLex9g8eIP09bp4ckHlUOYXwhsAtbpsfT+N63QDHgnAU+KiGif6RO5VdM0cWwbpRSDh40gEsmjp7uL+358J68//jCGnSCvIJ8SZRG3ghSX9WNTwubJ/fv4uniMB+bu2cVw18VVCiXCkESCd10Xy/LRpGfksakU5c0HGJZKYWYYaWUQj8UYY9sI8CvTZEkwwOCeGHVVlfw9EqbM84iKsC/gpyAW4ybHpTiW4huFxYxNpmgwYOW777N88RLOvWgON371SwwcWMP69Rt47rkXsuT6p/CRPcAzDOPvnud1AG/+ux3+vqR2nFJGO0p5SikXEMMwJGeGHXKYpiWAlParkN//4wXZ64r8+onnZMjwkVJsIAMqymRqWYk8bZnSBPITpaRmzHg54shjZVh5P2lP2wpyczAoI6sHyrV+vwjINpBp+fkycPgIOTMSkcXKkI1KyTqQ5YYhL5mmnJ8XkcGDB8q4/HzZqc+zTim5KxCQew1D3rEsObkgXyYOHyqDRgyTKwLpc3sgm0CCPksWgfzDNOXYaFiGhHziBxkyZLA8/Lc/SUd7o7zwwtNSUdFPALEs67DjkDn0mHlKqS5g0r+ZWPkYw1JiWtYOQG68/U7nr3PflHAkIoAYpnlY8KYffZy8s36nbOlw5cobvilhnyVVBXkyqKpCbsiLyGZlyO8sn7QZhnggk0vLZNbMo6V69Dh5yDBEQH5nWVLQv1p+7vPLItOU3/j9MjU/Xwb3r5KKslIJh0IS8vvE5/eJ8lmCz5JQJCRV+XlSnheWEaGAnB70yw99lrxtGFJnKHFBzgiHZeSIYTKguEjeBEmB/B7EARlqKHlfpYHfDDKusEAmDa6WUr8hAZCv3PBlETcmO3ZsliOPnKGf2TwccKKUEkBGjhzh6Pd2A+V8PGHrM2dtLNLhhDcBOf60M+xVDR2yviUpT7zxvpT2qzgEMEBMPRvnXHWd7IiLfLB9n0w76lgJKWRUZbmcXVIs8yxLOkAmlpTKpPIKOQCyEGTssBFy1IwjZcCosfIISDtKnrcsGVVcIuUlJRIMBgVDHbwWSFAheX6fFEfCUp4flfJonhSHQxL2WeJXHx/QiM+SkaGgjK3qJ5VVFfKQltAdICMNQ+Igr+r3VoAMj0blqMmT5KhJE2VC0CcDo0EJgJxw0onS0X5APM+WL3/5i1lJzICV0VCZv6+99ip5//235Oijj7L1Z9/R4Fn/HeNS/XfXPdM073Jd944hI0Y5j772jmUYBolYjJLyfuzZsZ2vXTGH3du3Ylk+BMF1HC794lf55R9/x4cfrORrl82hp6mBkUOHsq87zm27d/FlIKYUryvFLBEezi/g8coqIvkFBAS6HYeynVvZ73lscByIpyMJ+QEflf0qqKipoaq6htKyMoqKCiksKiI/Px/XdYnFY0RCQUwFDfX1dLa301BXR9O+/dTXN7Bnbz09josF5Af9VFoWs22Hk1I211oWb9s2IxR4AueEgmwfOYIBgQA7d+/h+cYmngn4eCwcoK2tm/JhQ3n5pbmMHj2W22+/lbvvvgfLsnAcB9M0cF0P0zS5887vcdZZZ9Da2koikeSrX/26U1tba5mm+XNNgn/q9VD9N9Y91zTNEz2R+aFQ2Hn8jffNUeMnqM72djzXJZlMUFRSSlvLAb5x5edZs2IpAFd8+Wvc8+CveP2Vt/nWFRcRNYR808DwR4hUD2JHSxPH1dXydCINypF5UbYOHc7ocBjbcUkm4rS3trC7aT/YNiXhIKMmTGTc5KmMGj+Rkn79COflEQqFUCIgbpYDNRS4joPf5yMcCqbZFNMkFovh91k4yTj79tazecN63p7/LmvXrKczmQIF/fLCSDDIf7V2cIPr8gTwnSGDmVhcTKPn4d+xg1c7OikC/gT8oCCCG0vgFhTywotzOfqoo7j11pu555578fv9pFIpCgsL+c1v7uOoI2dRX9+Q9h+DAdatWy833fQt17ZtSyn1Odd13/y0vKn6lCArIM80zbWu69b8/A9/k7PmXGq0t7Xi8/myDL7jpP25ZCLBN676PIOGDuf+P/2euc+/yreu+Dzl+RHylMFf9u3nT6bF/MnTGBIMsqGtle9s2cgNrss+EW6M5LFlxChSzY3U7q3DAYYPrOHUs85m5kmn0H/QEAzTwk4lcZJxOtvbaG9ro7XlAPV1tSRisXRejOPQ1dVFMBigrLQUwzQYWFND9YD+5OfnU1RURGlpCdFoHvV797Jt00YWv7+QF5+fy5a6eoJAcWGU2fEkH0UiGIMGEhdoaGjglcYmjlCKP4nwYjhMYtJEmg80UbtjBxKKMveVlzn+uOO4+eZvc++99zFs2FD+/sQjjBg5nNraOlzXJZVKkUql8Pv9PPvM8949v7xfmabZ4LrueKCDT5FkrD6t9FmW9UfHcb541pxLnPv/9ner9UALSilsO0UgEEwzE0rheR5+vx/HdigsjrJw/ny+cuHZVJUUUplK8XjTAWqU4jGluHXIcEaWldMOlGxYy/zODh4JBPhpJI/anm4SySSjhw9n9kUXc9Qpp1M1cBCx7i5qd+2gaV8DjQ117Ny6hY3r19O4fz8d7R04tv2JD+PzWZSUlFBR2Y+amhqOmD6VKZMnUV7ej1GjRhEOh9iwdg3vz3+Hhx9+jFXrN4FlML5/JUYkSs3uWm6KxThFKV4X4fpBAxlYU404LsUbNpJIxlglQtIX5K235jFz5izuu+8+zj//bAYNGkhDfR0p2yYei2cBTKZShIJB/uvOu5zXXnvDMk3zb67rXvNppFB9OvCCx3pe6v1oQaH73ILlZlm/Chzb0TkmadBEE7qGmc4My4vmsWndWq4562QqQ366fX7K2zo4rauTL3oeA4GfGQa/HTWWQUXFSH0dZQeaedWycNvbqCgp5sLLruCsS6+kpLKa7o52WpsbaWlqokMHY7s7O4n39KCUtrAsC5/Ph0g6G82yLCwdDzQMQ6dUKFwnnblmGAbFxUWUlBRj2zZlZaWMHjmaaDSCZflJxrr5yx9+z8/v/gW1TS2UFeVzQiLJ3+JJfMARxUUUjh5FiWGyvquLq9eu40oRZueFaEgkcItKWbRwASNGjEwTok6CZDJGT3cP8XicRDJBMpnCTqWwbYcDLQe48srr3Pb2dtMwjJNd153/z0BUn0J1GqZprnRdd8L3f/lb9+obbzAP7G/B9FkYholhKBQqG0UQEXx+H91dnVx84lFIdzuD/H5uq6vnqxVVxGsGMWLTep7s6qQS+LLfz/uTpuFPxFm7fQu+WIwTTj6Zy776dUaMn0TA72fXtk2sW72KYSPGEYlENRcJPstCKTANA6WJ8EwGmgL8fh+mYWAYKgtmOunJIOD34/NZKKWwDBPLMokn4iTicVav+pChQ4YyZswEABpqd/K9227jb/94BiPoY5Y/wCVdPTwyZDDR6gHgCUmfRc3K1fy9vZ31wOyCPFq7uqkcMYrFH3xAQUEBhqEQL0ks1kMsFqMnlr6ebdv09MQIR8I88cST7j333GeaprnRdd3J2pg5rCpV/8zqtAKBLzvJ5IPjpx7hPDV/kZVK2jrtwcsGNw3DPOT8gaCfa849k10rFjOsrIxf79rDJM/jykCAZWMn4AXDDF+zkle7u7gjms+fKvvTvm0z+dE8rr3pG5z++cuJFhaTjPew+J03+fNv7ufzV13PscefQsv+Orq6OtMD0N2N4zg4jp1Ol87E6nRYxzTTGWiGaWggDTJJU5ZlgqRVKig88YhEopxx+udYsXwJt936bb7+jZs495wLyM8vBuDJR//K1276Bgc6u6jqV0pVRRXRxiYKDUVtURFVe+v5R0cHJ1kWjcEgBYbH5s4YJ82ezSsvvaStUYXnpkgkYvTEYsTjcZKJJMlkkngiged5fOEL1zsbN262LMv6uuM4v/6fsDQKUMXFxflKqYa8aL4376Ot7tZuV5bXtcmaph75qLFbVu/vko8au2XdgYSsO5CQVfu6pM4T+fKtd0hhwC/jJ06Qq/1+2aD9KBfkC/6ADBoyXD7y+eQ5n1+KtO84fOgQeeAPf5Jluxtlzb4OeXreO3L2nDkCyImnz5aX3l8p7y1bIxMnjBfDUGLk+Fef3aFkwZJlEk8k5NzzzhVArrvuClm9eom4risiIhvWrJQJI4dKAKRfeYl8z0jbvg0grSBJkLNNU+YpJc+ZplQUF4gB8uOf/kRERGzbFhFPHKdHurqaZf/+PbJr52bZtGmNrFr1oaxevVR+97sHXMA1lGoCinK04X+PIzUM43allBQWl9h3P/SwrG+Jy46EyOr93bKyoUM+auyWNc0xWdsck1UNnbIjLvLXl96SSDAox0yaIMccc5yMHzNBKmoGyQ3+gNgayHqQV0xTwsUlaYZm6lR58b3FsmZ/pyzb2SA///1D0q8yDezJZ54tz729WOYt3SB/+OsjWTZDR0+zzIahlKCUYBifeJiGIYZSogxDjJzD5/MJIDd849uSsh3ZvHWLTJs2RQAZPLhaXn31WfFcW0REWhrr5YSjZgkg/UoK5UnLkm0gFxuGdIIk9CEgP7ZMKQ35xDIMWbxksYiIOI4jIq7YqS7p7jogjY21sn37Blm3bqUsW7ZIdu/eKhdeeL4NiN/vv/OTeGv1Ce/lA1t1eoQAxrjJU7n+5ts59ezzMEyDro6urAthGGmL9PMnHkUo2Y0KRfC6YoQqqsgPR9ja0cakbVu4u7uLVYEgX4lG6TrQzNGzZnHHrx6kZtgodm3dyFMP/4GXnnmayv41nPv5y5l17EmICGUFYW645lJWr/5IO8Xux9hhQynOA/ySXpFVLwqpUyleFMlmF+UuKkobOYXFpSz4YDEjhgxi79467r/vlzz77HOIuPz4rjs4//yLKC6pJN7dxblnncG89xcxsqQQ6eqhxvV40XX5an4+u4oKmbVvP0WmyVODB7Jv1y5KBg9l5cqV+Hw+reo9ksluOjo7SSVTWD6Lzs4uXn7lVf7y57/J5s1bAFpFZDjQnhOu+1QRiq/pD9u9ub2Zx50oj7z6tmyPi2zp9GRFfYfUuSJXf+1mGVBYIEeMGyNvW5asByms7C/DJk2VY445QcYdMUtGDR8l/YYMT5/niCPkzeVrZEunK2+u3Cj3PPRX+d7P7pPfPvqsvPLBR/LO6u0yb9lGeW/FOjn3vPOlL8JcgRhaGl8GaQLZ5PfLdsuS7ZYlO30+2e3zyc5gUGyQn2np9fWhQjPnPvHUz8mBtg4REXE9kbq9dfLOO/Nl3rzXZd++PdLV1SkiIt2dbXLs9GmiQPqXFMpapUQUcvnAGjnl3LPl6OOPleM/d5r88Lu3y1FjRwkg3/+v72el0PM8SaW6xfNi0ta2X/7yl4dkypRJufdk6583H04K1SdwnhuAYbkB2kwUOhPvOvWc87nuG7cwZdoUPlq9jhvPO42S/hXM2bOX2zs6uN00Ga0j7r8YUEO/6kGk7BTrVi9n6NAh/ODXDzH5qBPYu2snHW3tFBWVplmLRJye7i7aW5vZvHYlz/3jUTas3/CxQGlmYfCU4nkRxiuDR7/3XwycMgWSKUydSqgUqLwo7c8/yzUP/Z6fGiZ3eW6f9nnmGjNmHcV3v/ddjpiWTmoyc0aqJx7Dcxyi0XwO7N/L8cccz+bdu5gazWNuWyffKSul+YgjKDEUKdejatAg8FxefvYZ9sdTrProI4YPG5ZNjHrllRe4++57+OCDJdl70BH9TAB4NzCagwU1cjgAM890FvBy36kRZN0Hx3H42h138YO77uCCM89h7/pVDAuFeWLLVo4qKubCzg5+pFXdE8D3J0+jfdsWAqEgd973a2adehbtzc0kuntY+t6bvDv/bSyfj3hPD20tB9hXX0dbW9shA9tXaOQxw+AYy+LPt9zOMRdcRMR16DIUPXYKwzAoDYUpsgza/QHW3vUDrvzbw/zQMPi552Vz4HNHJfdaAwcNon///hQUFGCaJt3d3QwfOZp777kbA4jkRdm6YS0zZx2FJy5jfX78A6oprqnGEEEpA088Jk2ZyvJFC3nzvQWcdeEFPPvMs9TW1nLttdcyf/58+hKQXqkY5wMv9LZIDwfgXGB2ppbhYyKq14uSsnIWbNzOsmUr+d4V51M1bCh3rlnLQsPireISluyt5dj8Av7R2cHicITrCgowm5u4/e57OO/a62k70MKG1auZOGkqP731Bl6a+2KfaRh9PFQ2tF1kmmx3Xf50yRWMv/V2gu1ttMR7+OC2Wyhoa8UyDHaVV3DKnT9kyuBBNIRCdFx1OSMWLmSsYWB4XhZA1QvEPvJaAJh11DF8sGgBiXgXpmHiD4R5/sknuOCSyxk5oJJhw4YTDIXSxIah8FyP4rJSiotLePmZp9i8r4klS5cyfOhQqmtqsqVxjtOnp+DqufoGcEbOkv+x9IdM8ckA4BT6Lng85OHOv+JaKkry+Ov9Pye/qJDBLa2cmUhSkUrxWH0d/5UXxYrmUwD8LC9KYv8+zjz/Ak467/P4LB9vvfwsiUQSwzDpicUwTBOf34+RqSTS/mY2rV5fP9QLyGYgXFyML5UilRdh5/2/5Oi1a+isq6Njzx5OWL6UhY89iuMPUGBZlI0cSXP6QdKTAPBr8FROTURuEq9pmvj9/vTPQADPEzo6uqmv35Eei4sv40tXXcGWvfvoam7EddLFSiKCaVm0NB/A5/czevwE/OLxwx/8gMKiIm655ZZPSsHIxehE0uXlXi5uRh8fPEePkdPXGqlUmooKRyJ86evfZP7ClWxeuZTK6mo6EinagG84aYfhw2SCp+vr+G1eHhu6uxg3fBizL7uKaGEx61Yu5U/3/5JEPJ5Nnc9kp2VSCw+pU9AD/OUcs5icdGfPcfH5/XSnbEIN9bxuGDxgWtzr81FnGAwCkhmQUvYhBYAB4Ee9AnG5QLque8hh2zaGoWg+0MK1X7iR7q5WPM/jF/fdT3VlBVv21JHq7szev+gC0/q6OqoHDWZQZT/eevNNNm7axFe/+lVCoRCue2imeq856urbPK83bkavjCm0rj0sS2OYadZl9kWXMrq6jCf+8FsKIyGKQhGaq6o5o7Sc230+bgyFeM+2aVWK+0IR8lyb8668hpGTp+M5SR596Dc07K0nGAoh4h22zCujBgQ4Tqe/1fahGgTBE8FUCse0CHkelnhYngeeh6tdHU9ngGeu5gf266l9mx4Es5c0fkynuemhKioq4L33FvDTn92NYRgUFJfws5/cRWN3jJbmJpxUKpv3ahgGXR0doBSDhgzFcxweeOB+SktLufDCC9OSapr/jPI8vxdWWQAzerUKmKVngnG4ciuAOddcz5Z97Sx//236V1WxramZ1p4eOsaM47kjjqSjagA3B4JcN2gIPV2dTJ0+naNOO4vS8hIWvzuP155/HsMwSCUTGEa6oKXPTLacn3cBqw6T+qYylUZGeiXzOFi7nVH7inTqvpEDYAaoR3UBQ6Ge7gWf4HC5rpsuCRAhLy/CAw/8li2b1wDw+csvZ/rkiWyuq8eO9ejqKfQk9ehsb6eiqj/9i/KZ+/zzdHd3c/PNN6c1m+v+MzV6BFCTq0aNXh84DgiJiGsYhjKtNGGdEW3DSCfmVlUPZObMKbz07DP47CQmijs+Ws3PN6xh+OoVmI376C4p47VpM2jy+QkrOPXcC6moGUJLYyMP3fuLdKGIHiLTtLJl0b1fR+sBrdC/v9MHsEKa0M5M1HSa+8dVfzZtTCT7/UwV5vtahV6j3z9bLzq51m42zdp1QKWBNM10TcR3bvsvbDuO5Qvy/e9/n46kTVtrC+I6aUrGS/Oz3V2dhPPyGDCgmqYDLbw4dy4TJkxg6NCh2TW37xJIlVGjx+di1vvTJ6EUgUBQPM/DdRw8z02fOGNgGCbHf+5Moj7FO3Ofw8zLY1JdHXMch4uAuV2dPLVjK8d9tIKgbdNaX8eEKVOYeswJRKMRFrz1Oh8tX64nQyaV3jlY3pWjHs8ALta/n6z/t7kPOiLtD6YjImmjwzjk/5IDoAIMdegEMEi3o1ijs20h3Y7iAQ1q1rPWX/Iy1qKArdMk5859iffefQuA02efzZTxY9lauxc3EU9Ln76iYzvYtk15RQV5psETTzwOwGmnnfax0jbTNLEsK2M0Ss5QZIcgA6B75513GsCscDjCE/MWGH987mWuuelbTDxiBuFIJJ02kUjgeS5nzbmUbfva2bVxLb5QiFMOtPBLn5+rgyHmAeOB79g2+5v2Y9spjjnpFCoHDaO7q4NnH3vkEIlQpnmIxOQa0t8E2vTvM7UXu+8wfFI6rJWG6KA6Pig3hi4KRaUTXKQP/bRA5/eFgBWaxThBX6ssx59KF41+fJF86KE/4jpxTMvHF794HS3xJD1dndluGeKl5T3W3UVeNJ9+RYUsW7KEnliMOXPmHFT1ui7Rdd1s8Ux+Qb5hWRbADA52xlBWZv174IEHBgLDqmoGMnbyESoYhFPPPotE3KO+djeb1q5m8bvvsHv7NmYeM4sXnnyGWKyb4UWFDEql+PHQERyoGsCrLQe4fcdWxgFN7W0MrapizNQZhCNh3nt9Lss+WJh1D/Rw65hcehhH6qrIgL7Tf+jBGUq6tVKij7XPyJFDw1DZCWGpHAnVvmt6Ive9uq3T0j9CS2ObNpreAk7XUvpcjkVsGqau4U+rx1dfe4tVq5Yw7YgTOPvc2Xzvju9T39hItKgEfL4s3slEgmh+AWVlZezYtIW33nqLs848k2AwSFwnbFVVVTJ+/DhmHTmLMWNGMXjwIOPqq69jw/qNQ/Lz8wd1dnZuPwRA2/PGAf5ho8a6liVmS3MnpmlhmiaVAwYydOQQzrvkAnpiEAzC8gXvYgYCTGhtJQU0drRhBIKYkTxmuA7P50VxYzFGHXUkA4aOwDSF+a+9jOu4mLqWIG0Upc1nz0iXQd8OXA30A6Ic7OFRpgHs7XBnuT/DIF3fpAgiJA0DJ7MuimDpdU9EUMLHVCzAdv1ziAawARil3ysEzkF4Ln3TOQKe/rZlWSSTKZ55Zi5HTD+RqgGDOeaoWcyfN5/hgxMorQohnWjlug4FhYX4gLfeeotzzzmHH/3oR5imYtasGQwaPJCSkmJMy6KrsxPXdRkyZIi7Yf1Gy7btCfp2jSzL4tj2RIAxEyeLz6cwjLTzilI4tk17WxIkfaPttmLbuo8IhEP0b2lnHLDiQDNLDzSzwjQZ6LrM8/mx6GH8ETMpKi3jQGMTSxe8r+sBD21/pkRIIZRolaWAcA6bmzH3U30AmHGSfMEACggCmyyLz3ke/T0P0S7Cxrw8fJ6HY5lYwWCf0dHMZOmnf7Zqkw89mUZnDB+tQo0c1Z/RKG/Oe48f3dVDMBjhxJNOYO7rbxGLx8gPhbN5936lMEWIRqPk+32sXLEcEeHmm2/Oni+R7KSzq4tUMonrehQVFzFu/Fh5+aVX8DxvIvD8IUaMa9tjAUaPn6iLZdNRaqUUpmVhmekZZPl87NvbwL69eyiK5PFmJI9XdazjZOA212W5P8B2oDwaZcjY8UQLo6xZsZTdO3fkdEZSh9Jikl57BgCVOiVL5bAu7mH8msz61LpzBym/n0gqxaivf5t3Z8zCGzMWd8RIFp54MsdcdjnS003CsuioraVQF/blToZM57RIjoWaUdmDcu8lE64yDhodmbHauHEj69atBRFmHjmLSMBPW0cHSjxsw8AFdicSrK2rI64MSooK2bltG03NTelMNTuJ4yQwTJNQMIRPsz+maTJmzGjtxthjckNHrvZBhvoDAQYNG6GSiUPXJ/TNiisEQ4pdO7bS09XJiOoBtEZLuKG4lEgsRll3J0NjMTZWDcBsaqRy6GCGjhmPoWDpgvcQTzBNC9d1DoVAKSzTpFODdIQmY9FgoifIwN6kM9DhujxnGFzy3NM82H8AJ1//VaaNm8D4x/9BwkszIAV+H0HbpisYZPMP7+TCN9/gW4YBh/G7JEfqmvTvk3MMqrRfkCkPP/gl0zRxHIe333qLI46YxajRYxk0qIbWAy1EWlowDrTS5fdzQX0DE1Ip3unXj63BIN2NdWzespnjjjkuPW2UBy66oDSQpS4HDx5spDlTb0hmLlmADD3ttMD2N96oKinrR2FJiUrEE+lkoUx3iEz9OmBZULtzO4bngWkSMk0GFpfglJTSJcISzyMikNq5neohQygsKSOVtNm6YX2v4VEHR0Ap/ErRoemuc4GXdE3yeP3JvcD0HLZd5TjhX/A85irFVb++j98nk1RPGA+pFMowUQosQxEsLsFetIDL/vgHbjUMHtaRiFzJ9vWSxAHawUffx9OZJ3DdrMuiepXPAbz99lvcdNNN5BeWMWn8WJ6a+yqn1DfwiwOt3GIafFczOaOamnijqgIX2L59B8cdc5weagOl0iXc4ZAPx+/gOCmGDB2s+lX0Y1/DvsoBAwaE9u7dG7cAOletKgSKw3kRTNNUnuel23Vk1V164c+8anftwGcaKMPKdmnIrD95pkl3PIbnufSrrEIEujra2LNzxyEPmfvQAlj6/SWajBUdzzpd/75Jr4v9tHGhcvgkEzhHhFeU4uY//I4DGozcqeKR7lv5Q6V40PPw5ayvKsdQQp/f0p9/A5io1+C39XktEVw5VIXmPtuWrdvYU7uLsWOLmDJ5Mk88O5dBqRRxpUAZ7DTgjoCfHyRTlFsW24CdO3YctAl0t0XTMBFcfMqPoRT9yvOoqqxkX8O+4lgsVgzUWwAx1y0CwtH8AgLBkEolE2knG+9gwZtKNyVwXGis30vA7zsYhlEqm9nlKkUilcRQiv4DBxPOC7F1/Vb219f3CaBSCtfzCIrgB/6mj6OBh4Cvk25EtlgDMjYHwIw8Z+7jbBGON4ys832IlSpCp1Is0pJn90E0DtI/N+nCR1df98/6fAs1m7zCcXAdF5/lw7SsjwHY2trOgea08h01Or1c7XM9tvn9bCwrReobWDdgALFt2yn10utwgx4fhcJQZtbCVZgoJXjKxMBSedE8gICIHARQpVIFAJFovlg+S9kpI4cZ10MhCkMZ2CloazmAz/JxKBaSXjNRpJJJLMukevAwCvIsGhvqSSaTvVs7ZqktUym6lGKOnuUdwD3ALO0T/hD4hh7oU7RfpnozLRrIdz4pNCNy2CxZpf1OdPj7UdKtNkzS/UGe1o79JOBl20ZpGs3sJYFKKeLxJLt37+I4YEDNQJTPpA6hxHVp1d2jgq1tpAyDIsfGMA0ONDZlbY2PTy2F0jRCNC/qAYZt2wVZK9TzjChAfn6hp5SjKTQP13Px3IPhFBHBdYR4d1c6gbYXfym6L5mdSuEPBAiGw3hAV0f7oXxkLy7F0iZ7kV7/vquZl6OA64Eb9eB9mEN1uX0YHhkazsyp08qo2KjO0urLms20GTxTk+WzgSOB7+jDD/xM+6gfAcYhyrlvzjWVcnT0RhEKBGm0LAY7Ds/tb6JcKU5sbWU6YCRTGKZBt+6eeLjmjOnsCohG80V/LppNkhHDCwJUDBhAv7CFZeVj+cjSRTpTnWQCkkmbZCKR7jihm/TkOgRKk71+vx/TshCgq7PjE25OcBHylOJ5nYgzUWfxPKnXocV6PZyngT1Jk9q9pUly/jY0LXeEpuQW6AjDb4BYrxQET6vm4ZrUflgzLj3ATzQbVK1Z5HOBiIDteVpa+h7wDj1pbSdFnmnSmBdhXmc3p4iwTGBrMMDGRJLakhIiyQQ9moGRnM5Pua9MtD4SiWQ+F8wC6CSTPoCNa1Zz/wO/Jh6z076fz5dmMXSDm6lHHs2QkcOxU0l8mjxWh7QA02yH6x6MqAt0dnR8klbDcV0inkeDjs39VpPYS4G/6nVnv451ucCdwPxPiNdl7qgEeFUDdwrpvs1fAi4FluUkRYmWdEeHYxJ67X0hR52/qc/Vod2Zw8ULM5O0Yd/+NClQUQmGorK0hN9XVnJvWztmNA/PsvhKKkVhaSm+fQ3YWsMZOoP8Y6mCeq2trKzMAOjLAphKpTmOpQveZemCdw872N/6wU8ZN+V2XNfFl5W3wwXwJMtOmKb1T6trMgUq12spWK4l535gB3CalkCAY4CrgEe0VWj3UdDhackp06CX6v+X56RPZLKDhupIf+YuLwa+BRyrr3OPVsG/1q5Fog8672MDrp+5tnaPttQ93NICyktLCVoWynVoVQY9XV1pg1H3N128eDHPPfdc1nnPNIfIRCcWLlxILmZWbhAgg770cTOO6+DYNoZKA3JIHkev6agMA8dNr58iEM6IfZ8KNO0LpnTCrU9bnz/SAdxfAD8G7ibd4ui/9GD+VUvo5l4gZhJ7/qBdjid1GDuVQ9Gdqy3KjKT+SdNoS7SxcpyePD/QIa1j9ET6KXAJ0JPTQC9jdGTc5YyRFgimG+unkglcpYg3NnLp+o28Mnki+TXV7OzsYciHyzlQUEBMJEvmz5s3j/vuu++fps7btu3kUmnxDJ/nOGkj5pDDTf/s7GjHVOAPBNJ1eNIrIU/7jJblI5VMYtvJ9MOEQjn//7jECoIPhavV21A9qHdoWusHOt3hi/oYBLyn18ahGjwfB1tEXalVpa3pPb9WuefrB56tfyb1BDlBGy1f0kbSN/W1a4DPa1LhOq0VtgFRAU9luao+DZr8/HwAgv4AKcclT4SvAdP31LHL8wjs2sMfUimGKkXSc8nTkzzW04NlWQSDwXRFVa8jR73GcwHsPkymwiGS09XRkZ7FedF0RN1z00ZOxgdS6VYOPr+fRCKpK2UhGs3v0wfMTN10R8GD6eCDdDR8O3CDNjC+pn3DJTrQ+i1gjwbyRA1WptfxMdpabNOW60Xagkzop75fq9jbgVv05DhWr7Nn6mjIUOBaLbkXAiv1vaiMujqMIZp5xsrKqnSEY9s2ErZDOGXjAVe3ttK4YhX31DfgB5osE8NxyS8oAKD5wAFdcdX34Xle5opduYC1f5qCz57uLiygoKSUZCqlJUr1+qIQCASwRWhtasS2oXJAtU5eksObyfrtmJaGVm0VoiWkRau/H+esk55ek94GfqldDVdbmj/Ugz6bdPe99RqorcBjWgX/VIN8jSYP5mngngLqNNgG8DsNbG4KhyeHkqGiS9pEBJ/PJD8/CggN+/cTQmjMjzI5HOYjv5/5+/ZzAPiDaRLTSVLlFRWaBGj9Z9ozg1lH7hrYrscu3JeBlZlV++v3khKoqOrPSttOk8G+3F6f6Qfz+dP6f+uGtbQe6KSsoj9lFRXU7dr1MWfecx0dsT7oEx7QTvw3tBGhgM/ptSmob7YCmJIjCN/WKvDLpBuQbc8hxI/RbE4N8LpmWgZosIv0ATBNr40mUK+/v1QbS5l2g14ucaHUQaIqp8i1sLCQqqr+xGIdbNu8laRlcXoyRYvn8aTPx9GOw8WFhfhchyKfDwH6V1engdANZw+TpZfBJpkJj2YAbNNvfCKAdbt20NnlMGj4SJKOh3jOQTWY9RnTNfKmUuzdvQvXThItKKB/dU0WwEM1qA7E6mt4OdbhAu1/devBH64NmL06tWKUDvGI/nxUp/D79KBbwM/1Oni+dg2e1IA5OemDrVoV2/rc+/U0P1arzyfp3S9ZNGfZa5MlveHIoEHVVPUfQFdnB3vr9mIEAsxKJjk3kaBVKVqV4pcdHYxViiuiURQwclQ6dLx79+5PApAcvNrIyWVNaopxQJ/GYobjO9DM3t27GTpiFJ4CO5nAF8o/qEkl/XA+0yQSyWP3ju20NjVSPXQ4YyZO4kMd0M2abJl8zl5JvBm2ZKeOjp+i17Jleh17CRisQUpxcHeqlDZYTtbuw/Vard6jXZG3NXgZo8fJkajfaOm+VX+nRufFnKEzv3tNu0NIrt5O0ZAhQ4iEw6xasYydu2vJsywKW1pZB5SIMEyEYUrxWihEt+sQNA3Gjh1LU2Mje/fu/TQSuE9rTJW7K8rOT6o/8/l8GKbJzm1bGD5mPMG8KImenrQlqg41dwRFQVExe2vr2L5hDSiDmcceny0aUTlOr1JGFnh6rTMtOr3v6zql4VbtRkzXwFoasExeiF+D1aZ/DtOgXqxdkyt0qoQvh8LL+IQ1eq09Ua9/12mjZUaflp1kaapcjZJxrU477RQcx+XDD5fS2HyAoydP5tfDhnHjhHFcPWE8p5eVMk+EBsuiO5mkqLSUMaNGsWr1ajwv3QzoMAB6vbA6xMPekKvWDE0TZdIKbd2+Y9WHizn17DPpN6CGzv215HsOmP6DeSIiiHgUFhRSV7eH3VvTiYAjxk5gwKBB1O7cmQ1QptMrDvKsvadaZuAe1zzmUxqQiF7nHtUAn0G6z3OLZkzeyJFkv1aLu4BF2mBZqs+/SqvcFzVLE9JuzEBtiU7Tfl9utnZG0j6WVaATtaqqKpgxYyYNDQ2sWL6SoD/A5CmT2davnCrPQzyX5lEjuHvlR7jJBNLUxMAZ4/H7/SxfvjzrLvTupt/rtZE+CgbXZO5FxDskWF1cVs6IMWOZMHU6R514Cp4HY6ccwXtPbmSAY6PMQHbDDpRCPI9QKIxlmHz43jucc9WXKC7txxFHHkXtzp3pDDHPy6RTZ0Hsa7plHPMWbfbbOnusRkvSo8AfNag9ORGFjBRnDKLLtOSu0+rVyImwF2srtFSvs2HgAz053sq5B6OXY5W7nGckcdoRkyktK2f9urXs2LadqsGD2LVqNU3r1tEwbBh5RYWYQNm0KdRv3Upsbz0zjzwSgOXLl2fdhSxXm6kbSRf5qF5YHWJYrQds0zR9/ar6y4ix49XEaTMYP+UIho4aTXFZOZZpEevpJtadZNpRx/DaE3/DScQwAhE9FyU7O03ToqSklDWrV1G3fTPFRx7P5869gJeeejJ7g4ZWn+lag77dC09L3cPaB7xKH5lUi+naX1ujB3gj8CBwk/YX2zUgddoC9ZPeyKFLT4IG7YKclHPNLu2CtOSslb3rQ9JqzsuCmKHCzjjjdGzbZv2aNTTsb2LokDxufns+4xyHh+obWB2NYto2reEQTdEolmFw4onpHPB7772XCy+8kPfff58lS5awZcuW3hM7s9vb2szwZAGcM2dO7TPPPLPdHwiM/v1Tc2Xk2AnK81zslE2su4vOtja9jVta/U2cNoNIYSHdnR0URIsQZWSZmMxRWlbGhuZG3nvlRYZPmMb4KdOZduSRLHn//YPJQK6N49hUVFV9oitqaUtLaas0qXNHp2gL8s+6tiGupdDRjv5vc87xZ702dms1uV2zPNdq48jVvmKGouvqg6hWSjFixCgioaDeAe3g9gOTJo3j+ONPYMf27SxZ+AEtnvDlhgYqHYeFpsmXXRf0nk0/CgZ5va2NmppqZs2cCcDw4cMZPnw4V155Ja7rsmXLFpYsWcJ7773Hhx9+6O3YscMQkV0c3Mcw22HXeuaZZ1zTsj6Mx2JsWLXS62xvo6Gulp7uLk2x2WmJURCPxeg/oIZRk6fRfKAF5aSyroTkLOiRSB7hQJC3X3mJuh2b8QXCnHH+RVlL1HVdWg80E0skmDh1ek484+Oml6Pv+ja9Nl2n17SXdAD2Jm1pnqkJa0uzLFNy8l0e1qr0TB2pmKqn8ne0SzJDGzvLNXhGHwCKCCecdBIK2LVrF83NzVn1OWfOBeTnF7J+3VpWrFxNSV6ES/Y38pPqAfyxpIT1SvGQjirMj0Zwu7uZddzx2c6KWSpTB4vHjBnDF77wBR577DF+9atfeemthayluV7QIffoswJvA7z/1uvKMAwc287uP2RZvkMa/JiWyfGnz6YtkcKNx3QGQA47oTfDqKisZGfdXha++hLxeIxZx5/E5Okz8LRq2L5lIz3dPYwcP4VjjzsOz3WzoZPDlZp1asPmYq0CC7U0vqmd7+9rF6NG86ULtMRdoF0FIycakeFE92grzskBzjvEx0tX0FZVD+Taq69CKcXKlSuzu7kMHzGE0884nR07trN88YfU98Q4Iy+Pas9jSzLJjW2tPDp4EDcPH8Z1kQgtrosrcL5Oqc9cw7KsrBXqeR7JZBLP83jhhXRLZ7/fPz9XVR1yr0p57wPxVR9+YLY0N0koHMZxHJKJOMlkgvROJGkLtburk2NOPIX8khLaWppRrg0qx7qUtFNfVFhMwOfjlWf+wf49O4lEC7n6qzfh9/tRSvHem6+xd88OehIprrvx2/Tv3193NDL7lEQ3R8l2arfiC5p+u0H7gI9rK/L7GtjV2u5u1OvdhRzcfdLL4aeMXslSuZKXqZ76+T2/pLJfGclUij/+4Q/psgDL4tvf/gaeBwvff58PFi1mQHU117e2kQe82tTMGNuhvamJ63fv4YOSYg50djJ4xAhOPP74LHh9qetAIEAymZTXXnvNApJ+v//dXMxyATTi8Xi9MoylBxr3s+GjVd7BTS4U4gmOnSKZiOM6Lj1dXRSVlDD9+FPY19yCl+jJhlYOuggels9P/4pKtu3ew/wXnsZ1XabMPIbTzzsfEaGzo50nH/kTyUQcKxzle3f9nIp+/bJq5BPJde1kexq4FzVthqbaXtFS9YqW3O/qaMIJmgc9rVf80OuzaCYdmHZcl5/+4l4uvegCDKX4y5//zNKlyxARzjjjFGaffTYrV63i3bffobO7h1OnTuGFjg6+FwyyUrNEf+zu4aZkEp/r0N4dY87FFxOJRHBcp0+OOONXLlmyxGtoaMAwjBXt7e17cuo5Dyl0NQEv4A/mu65zekFhkTfz+JOMeKwHwzR0AaKH6x4sBTOUQX5REa+/+BwFfhN/OJqTYHFwRfT5/HR1trNt43qmH300JZUDGDh4MMsXL6SjLbPWdjJ+4hRC0QKOPvZYtm5aT3Nzs64I7vuV+c/L2lVwNYc5W5PZM3OSoXbqNe40vR5u02zOPp2829fWYpktBETgx3ffwy3f+jqWafL+ggVce801pFIpSkqK+Nndd9HW3sniBQt549U3OPaUkympqWFLUSFto0bydDjM6vYOzrBt7ioqYrHnEvEH+PWDD1JUVHTYdJNM77f77rvPW758uREIBH7tOM6SnEyQj1cq+/Kj+5xE4iutB5r8J5x+lhjKULadyp4wzaQoRDxsx6Zm8BDWfrSKPZs3UFpcDL5AumAFzY/q2sKgYVDX2EjH/npmnngK0cJiagYNZNH8t3Fdlx1bNtPd08XwUWMIRws45rgTiHV1sH3r1oPFpb2c2sw0LNe5pH/V3GdE02hDtPvwD/1eQrsi39Jr5VvaF/xY1yYd/XZdl7J+Ffz54Ue47tqr8FsWSz78kHPOOZuOjg4CgQA//NH3GDtuAh8sXMS8V16lJZlifChI6KVXqAcixUVMGjGMRY7DjqYmFhUVUre/iQuvvJIrr7jisJomk17hOI587WtfM9ra2uxIJHJDMplsz1VEZi/NZDqJRLthGDO7OjuGDxw23B0xZpwR6+nGsVPpHaL1rtGu6xIMhgiGwoQjebz20osUBS0Cefm4ko3UpsMrhkHM8pFwUmzftIl8v8XgseOprKomGAqw7INFmKbF9i2bqK/bzfCRYwjl5TN1+iyq+1excf1a3c3C6NOwWajdh7OB32uf8EztK4quArlMsy6nAF/RMcbdWmL7ljrhpFM/x6OPP84Jxx2DZZo888zTXPz5i2hvS4/hN755A1dedTXz5r3F0gWLWLR8FSPLS3lo1UdclEoxqbGR5fUNrDUNJg4exJJAgH379+H6/Pzxz3+mpLg4S50dTvrefvtt77e//a2yLOudeDz+G3q1GTH70Eqez+frcV33ktbmJjnx9NlGOvNaZaPzwXCYUDjM0gXvsnndGk4+8xw+WrWcHRvWU15UCL4gnutgkgZvT08302p3MzKVYj2wdfVKhg0fTr+awQwcPBjHTrJhzUdYlkV9XS3rPlpJv4oKCopKGDx8JEcdfQwdrS3U7tmTdaRzpTED4nRtTe7Xvw/PKVHbo1WrX6dbdGrAM1Lao8vTPE8o71fJT35+Dz/4wZ0MHZTu4/LjH9/F1276GslkOstg9tmnc8ONN7Bs2QqWLlrEm6/Pwyop5tG9Dew2DOYC54twXjKJf08t74eCkEiwZU8dl3/hWq69+pqD+xDqCfPxSI3iS1/6kuzevdsIBAK3OY6zMVd99qlCAeW67i6l1KXNjfuLx06aKv2qqlRPdxehcJhgKMyW9Wt56N6f8ddf38vyRQs4Zfa5DBs1hpdeeJawOATzoijDJOZ57I7FuH7HVh5MJJjjOLQYigUpm91rVzN26lTyS8oZOWYsjp1g49q1WJZFR3sbyz5YCAhVA6qJFhQx6+hjGVhdzbatm+np6Tlk61SVE73Yq6XxGu1i/By4V6dGFOoHbtDE+GNAq1L0MwzqPQ9RBpdecSW/ffBBTj3lRAKan7zmqqt4/PHHsax0LtAZZ57Kbd/9DuvXb2LxggXMf30ePaEgt8RiTIvF+NHRR7Kmppp32juYaNscJ/D7gJ/apmbMcITHH38CwzC46qqrKCwsZOjQoYc0OchI34oVK7w77rjDMAyj1rbtr/Ep96u3tL/xTUCOPPEU+5Vl6+T5Bcvl3r8+Icd/7sxsU7jM/hAnn3WOLNpaL2fOuUT8IDNHDJNJM46UswqKZI5lyWumKV1KyZd9PnFAzrfSjfPGDRsqDz7+pDz77hL5x2vz5BzdH1TpdpCAjBg9Rm7/4U/lL0++IH9/8XX5w98el9PPODNnUxHzY83vAHkC5OpMEzuQI0FuBPkmyJdBxoJYOd+dNmOWPPHM87K3sUkSKVt219XJd7/3PQmFQ4fsxvK500+WJUsXyD+efkK+eN3VMnRAlVT2K5dTJ04QD+RF05TxY0fL9ZdfIuOPO1bmgTxUWCDVA/pLAOTn99wjIiI33nhj9trnnXeerFixQjKvZDIpIiJz5syxAQkGg9/pg7v+xEw/pSdsk9/v92758T3uyWedm93EA71Di1Iq22/z7gf/Kk/NXyzlVf1lYCQoA8eMlt+EI+KBnGlaUgdyRFGRXJRfIJ0gk/3p/pzjR46Q3zz8mPz9zffkkbmvyRdv+ppE9C4wlpX+jM/vl7POu1Due/Av8sgzL8lTc1+XO3/0Exk0aOAhu6GoHMCKQaaB/BFkPMhskNIM0JneoiDl5RVyx513ydpNW6S+qVn27m+Uvz/5pEyYMOGQ3qQ+n08uuXSOzH35Ofnbo3+Vr371SzKiplqieXly2ecvlOPGjZVFIKKULAIZP6C//KKwUNb6/TJ06GApsUyZOXOm2LYty5cvz/YoPSgMplx77bWyefNmERHZtm2b5/P5PMMwWqLRaAn/zaavGaTv4NC2hx/bWidzA8NHj5W5H6yS7/z0l2KBDCsrlmMqKqQT5JRoVM4rKZFOkJGBgHSAvGsYEi7IFx/ImMGD5N4H/ySPv/6uPPbS63Lbj+6S/tXVH9uqpnrgQPn6LbfLnx5/Wh577mV59Kln5fOXXJIFzjRNUTlS2Kj3VtoC8hpICCRsHLz/s8+7UOa+/pas27xVtu3eI6+9OU/OPf+8j0l3SUmR3HLrN+Wt+a/LT+/+icy54FwZVt1ffNE8OaZ/pZwzZLDM/twpMnnIYJmrQWwHqQM5vnqADCgukrxQSJavXCkiItOmTTvk/LlaJBQKyfe//3258sorbT1xfvRJ0nc4JysT7FoDXKOUihqGKQJKehWPZMzdluYm7FSSsy68mANtrWxYuRJVWsh6X4C/tLVxWzDEQDvFt2ybn5kmdYbBtrJSPGDv/ka2LP+Q/tX9yS+vpLCwhIlTp2IaBrW7dqWtX9Oko62NZUs+oKOjnf4DBhAIhpl55NFMnjyJzZs20t7enqWhfNpo6a/T8J8A1psmtufSr7I/3//RT7j62qspKsynp6eHx/72MLffeitr16zBMEz9XIpZR07n69+4iVGjR7Ny5UesWbGche8uoK27hyPzo/y1YT+ptnY+rK5m/IAqHlYK80ALA4E7ykr5SMG+pgP85J57uOC887j//vt5+OGHs25KLvFhmiapVIoFCxZ4a9asUUCL53mXaw9I/jsAZhCP6+NMETlclXPWT9u09iMq+1dz6uxzWblmNZ07trO3vJQ4isfb2xihcza+Gwnzfnk/AokUt7S3098weL+7m48WLyKIR9WQoYTy8hkxcjRDhg+jo72V5sbG7LX27NrJR6tWEMmLUFhUQnlFJccdfwKd7W3s3LEDyzBwRGjSzvv5wHbTxHFdph95DHf97G4mThiH3+dj5fJlfPfWW5n74ovZbGcRYeCgGq665gouuPB8DNPHwvcXsnThQpYuXko0FKSsqJBf1NYzGahRive7e2gtKWZMZQVvh8M8lx9lC0Jj/T7Oufhi7vvlL1m0aBFXXnnlISxLb2HQPqirlDJF5A7gXT5hf8FPAjATFF+tyxMqPqFUPfuFDR+tYvLMWcw46lje/WARgdZm1pWV4XNcxqdS3GEYrCwuoTQQJL+zg58nEpwtQtQweM11Wbt2LR17dlJSXk44v4ii4lLGT5zE0OHDse0ULc3NeJ5HT3c3q5Yvo729lQHVNeQXFHLs8ceTFw6xYuUKMAxaRTgaeFyDd9a5F/Cd279LYX4e8VgPf/njQ/zozjtpbm7OTsKagdWcedbpXHb5pYwaNZrt23eyZOFCli5cxPrNWyAcYurI4RTn5fFXFFuSSeY4DifFYszt7KK7uIiKYJCm9g7q9tQyYupUXnzhBVpaWjjttNNob2/vu8wuxwUUEUNEtmiaV/iEzSH/2X51mSKfzTqOKv9MChOJONs2bWD6Uccyctw43lv8Afk9XawqL+Mf0QKWh8MUBtN+ohEK8SPDoCuZ5C4RzlSK+abJ2voGNi5bgthJCktK8YUilJb1Y+z4CQwdMYJIXgTHtunp6WHPzp18uHgRpWVl5BcUccSMGfQrLebDJUsYaVnsMww2uC5nnnUuN33zW/h9Jps3beT2W77Nu++kG3cVFhUydNhQzpx9BmefM5up06bR1dXD4oULWbZwER8uXkxDWzvV+Xl8t7OLnbZLg3hMb2un03UYLMIIpZjdE+OxRIK9iQR79uyhsHogr732GmVlZZx11lmsX7/+n+3wmZuIcJlOYzX+FQAz3Rx36ujM1F4Rlz7jZSIeI8eOp7L/AAYMGsyCJUuIpmKEi4vIzyvATiYwlKJZhMqeHn6XSmX5yh+KsMkyWeO4bNq4kd3rVmM6NqG8PKxAiIKiYoYOG87YCRMYNmI4xSUluK7L8mVLQUFBYTEzjzwKPI83V69mg+cx9YiZfOu22zCVx3vvvM2v7v0lKdtm4qSJHHPcMRx73DEcedRRVFfX0NMTZ/nSpXzwzrus+PBDtu/cRX5+hCMUvNDWySmux2OWid3dw8tt7VzoOPSXdKfEf4TDvOP30bB/P76iEl577VVGjRzFjTfeyLPPPpveksj5xO0fMumnj+vAyb+89U6uW5GvU0r69yWJmYyz/jUDufS6LxPNLyARjxHNL2Drpo08/sff0c+C8n6VSDifWON+Cjs7eCCVYibwfcPgvlCQLT0xvuv383ZxAVZ7B3WJ9LpUU1bK+MmTGTx6LAWlZVg+PyhQCI5t09nRTuP+fZQUl1JZ1Z+qigqee/opWlpaOe/iS4kE/ezZtZ3GffWUlJUTjeYRycsjLy9CV1c3jfv2s2v7dupra9lbW0trZxdYJqMCfvIHDkQ17OeaAy1coxSvibBUKX4A3BEMsruokITr8pFp0NHUjFlczGuvv8HUKVNwXZf58+dz+eWX09zcfIjx0ofkKU0kjc9J2fH+VQDJmQmn6rhpJiKscsEbMWYcF1x2JaZlkUql0kX64hGO5LFj2xae/ttfKPSSFPWrINoV45XWVkqBeUpxeWEB/fLysLu7Sfp8JF2X37W04hoGvzcU7zrph873+6geOJCaIUOoqhlIflERvkAguwFXPB7LBoXz8/NRSpGIx0gk4ulGDKEQhlK4jk17aysHmppo2LOH+tq9HDhwACeZJBKNUCTCd+NJqm2HmwbVUFpazJrGZv5eV8+pSmED7SKcO3okEo3Qtr+Rxtp6ojU1vPTyS0ycMBHHcbIVXxs2bGD27Nns2rUru6fgYaTvLF2K+JltP5drlTq62vi2nAsCMHn6LE49+1zE89J7GOW003I9l1AozP59DTz398cw2w5QUVFOoaf4bUsri2ybO8pKGez3k0AIKcWenhhz29o5JsNlKsV9psGLCI7j4QBBn0lxYRFlZaWUlZcTzc8nlJdHMBxGGSae52KZJpZpIp5HW0sL7W2tdHZ00tHVRXNzMz1d3XQ5NigojEQYWlFOh+txx646rvI81iv4/IAqBpeV0q0UsW07ebuzi3zgCb+fnw6qwdfZweb9zYyYOIEXX3iBIYOH4DhONrMg8/vevXs5++yzWb16dW8QM2N5ry5O/sw3gMzNaHB1kvOJSinHtCxr+lHHctTxJ5JMJrKLdHo/pYO90MQT/AE/3V1dvPLic7Tv2E55WRH5lp9IwmZ/OIRP0u0/9gGTD7TwZirFWuD4SIhrbJd7UymeNgxuKconrKCxs5uulHPokxoQME38Kh3DNJUiJR6255HyvPRWnAIRE4rDIRxlcHwyxWzXI1+EP0ci7PA8PujuwVGKIhFu9Pt4c+RwxvosNieSnLNlOyP8Pu4pLMCOxdjV0cUZZ5/FI3/7CyVF5X2GiDLvtbe3c+GFFzJ//vyM5sp0pV+oY80cJrb8PzJiDvd6zTCMi0SkeMjwke4pZ51tdLS34Tluto9YpiAUXfNtGAa2bePz+Rg9dhwdts2urdtAHNyCKJFgCGWYxO0kobZ2fpFMUa1zPU93XFYoxemehyHC4+EwKZ/FZd1xfg/MNgxOVTBUKcIq3VZZBXzk+dJdoQpclypgvFJMNw1ONA16ioqoKCslhuLS9k6u8YQRIlycTHFZyiYOXK8U5wOjXY8FnZ20h8MMyI/ygbaWe1paabEdbv7ebdz/wC/w+/0IHj7L36eF7rou4XCYiy66iIaGBj766CPPMAxTRPbq5an7k7LjPwsAM1Zpt4i8q5S6vL21JeC6jgyoGajsVArPdXG17s9ks4nnkUqlsnFEQZgwcTKR4hK27t5DZ9MBAjgEAwHaEyke6uzmJK06TwsF6bAs7tWW6k1+H83RSNqzTaW42XFxRNhhWZzjCTd7wmiBl4oLqIxGsFIuzyeSfNcTLvKESz1hsCc8Hg5h+f1EfSZPKcWp8QQFwJWGQYVSLFWK+woLuCSZZAQwyhOe8flI2Cl62ttpbG2nbOhQ7v3NfVxz9RXEE0ksyyKczZFVfYKYSqUIBAJ0dHR4L774ojIMIy4ip+kkAfOfGS2fhQRmErr2AatEuHRv7W5lWZZUDqhWrmOno/V2KtufM13Lkk6Zc+w0ENs2b2bk6NFMnDqNtlicHXvqSHS1U+Q3eTsvwgbDpJ/j8rKh2OUJc9z0RsU/DYUIhQLEgXE9cc7xPFYB9wcDPAX0WCbLLIsdwSB5hqJeoCae4EjgVKWYrBQ+4O8BP8GAHz+KhGVR1B3jOBHetky+WZhPXVEBha7LrGSKPxfk84uiAlKJOHv2NdFjGFx05WX86tf3MXjQINraO/D701l7Pp//YH/u3laK4+Dz+fjDH/4g1113XSbf5nwRyXR8dv+7YPxPVWimCmwbsFkp46K6PbvE5/NJZdUAlUjEs6oz005f6cL8cDjM5g3rmffqS+zavp3ikhJmHX0MlTWD2NfWTsP+RrBTbAsHeD0vQpvPzx3JFDPFwwL+ahgY4SB7kjbX9MSYBuw0FJfYDhHX5dbyEg5E8yhEIYZBMpniv+IJyoAVSjGOdBsTK5niH6EgVX4fnY5LJBbnPNfjTM9jv+Oyt38lQRTPmAarFHQeaKElaTPxyJncfsftXHLJ51mzZi3f+Nq38Pl8zJw1k472DkzLwO/zpbstHVrTjs/n48EHH5SvfOUrYqTTC67wPO85/gf7A/5PjJhPskwvVUo9ISIy4+hjZMz4iUYiHj8kwqyUwh8IEI/FeP7JJ7B1S36ACZOncuxJJxEKh9myeRMrliyhs76WkKEoioRxAwHKRTE5nmSx30djKMBJ9Y38ESEEfME0eC8SZmhPjImmyTLLpKUwny6lGNrcyvyUzVqg3jDYK8LpIlQDtyvFyxVldFsm1+/dzzS/n1dDAVb7fDQaikQsRltXDM9QDJs4kXMvOJfjjzuWlpYW/vbXR3jl5VcREQoLC3l93itU11SjlKKwoJCgP4yhzGzfF8uy+O1vf+vddNNNmKZpiMhVnuc9+q+A91kAmAvi5zWI5vjJU9wJU6aa6U1CHF0KmC69fuPluTTu23cIuCJCJJLH+EmTGDNhAnl5UXbt2smGtWtprN2DP5kgGLDwQkHKgiFShsm4njiTPI9Kx2GY7eBzXCpFGILwQ+D3Ayoobe3g+Vickbpm/tj8KBWuy6uxON2WyR5lcGdhAb5ohFhXFwmliCWTpLq6ibtCuCCfMRMncM555zBp4gTa2tp46823eebpZ2hv78iW3dm2zUknn8gzzz9FT3cP4UiYaF4UQ6xsi5V77rnHu/XWWw3TND0RudLzvCf+VfA+KwBzQfycUuppEYkOqBnozDjqaCsQDGZ7RK9a9iFrV69C6e0LsjeR83cwFGLEqFGMnzSZvLy8bNFj/e7ddLccwE0lCZtgBgKoQACfz4epFFGBfIFi16VZhPb8KOHObk6xbdp11dQyvw9XQUiEVsOg23UJ2jbxZJJY0sYT8IdDVA0dyphxY5kydTI1NdU0NTaxePES5r/9DgeaD2RDPxlGJfP7T+7+MV/+ypeI9cSI5EUoipbS3d3FV796g/PYY49Zpmn2ABe7rvvKZwHeZwlgLohTlGE8K543OL+g0Jl59NFWRf/+7Nu7l/lvvH7YmrdMx8NMTzDLshg3cSKTpkxNl595Hp2dnTQ2NnKgqZnOlmbs7m4klUpnVRu6sblp4DNN/CJ4hkmPAkPndvpdF9t1cTwBL90qRIJBCoqL6VdVSc2ggQwZPJiqygpKS0vZvXs3b74xjxXLV2ZDTX1tipXJz8nLy+Ptd9+kZmANZSVlrF69hmuvvtZZu3adZVlWreM4F+rSi88EvM8awFwQK5RSj4nIyZbl86bOmMHmDRuMjva2fxZKOWRGT546lfGTJmV7p2T7pIjguC6JZILWllY6Ozvo7uzCTiVxkikSiTiiFHYyiXK9dNtiy0T5fIQjEQoKCigoKqK0tITy8jJKS0qI5keJx2LprkqOQ2FhIWvWrOWRhx/9WLrhJ93zcccfy6tvvMyjjzzu3fLtW6Wnu8f0+Xzv2bZ9uc5i/MzA+3cAmMubGkqpn4rId3rRRZ/q5ff7OePscwgGAzlpdzlZAMrA5/MRCgXTPTtF8Pl8eOLh2A7BYJBwOEQqlSKRSGDpQkmfz0rX9+XsEeh5Hj6fT18rHU0xTBMFPHDfr2htbfs0jQeyk/OI6Uc4y5ctt/Qaea9t29/h4D6A7mctMZ/1KxP0FRG5DViolPqdiAzsVUvyiYNQ2b8/wWAgTYpn8kCFbKqDaZk4jk08DuFIiMULP6CrqxPLSgPh9/uJ5ucTDAZobWkllUphp9KpPccefxzBUBBDKQzTJKAbi7ueRzgU0i2zPMLhMKNGj+aDRR/0mRneR0TdU0qxfNlySylVZxjGjbZtv5ST+ejyb1B5/46Xl3P+V0VkqU7RvDZHGs1P0gDV1TW6G5SHp5ROJjN02VV6F5R07X6KjrYk27ZtI5lIfKqbmz5zBsFQMG2EKEUymUyva6l0aCoUCmNaJtH8fM4863QWf7D4n4GXKZyy9C5kj7iue6vruk05Drr37xhog3/vKwPUAZ0ecLq26DPtTZxc3i8jfdFolOLSYuxUCtdzcV0nTdG5bnrnHE3NeXpLm1g8jqcJg0z45nCHUoru7m7NEpGtf8ycz3Fc4vEYyUSS+r31lJWXMWTI4MNtTJWpPc3sO7wOOMt13at1zYzZ+xn/rwFITkmfSbqBxAzS/eTqewGZnaEDBw/ShR3p4slM12Avl9nJgGWaJOLxbKFlpgCnryNjPXZ1diICnt7M0dEgum56YyrbtnFdl0QiQVdnF2PGjulLw+QCt490s6gjcmJ56t+hMv9fAJirYkzSPQseIN1++gc6Am0Bhoi4pmm6pWXlkjFS0r00021IPPHw3HS8MRN3FBF6enoOW6L1cVcFEomE3gMrvemibdukUilcN6OWHWKxHjIF3zNnzSAYCornea7eBi7T0bmJdFfMScB9pIt9zU+bAv9ZWYz/my/JmbXdpHvWPUq6TnMgugNIc2Oj6uzocJRSEggGVCAQVJm9CzOdndLrV9pa3bt3L437Gz8VgCJCUXExAwfWkEol8fn82W0TMu5AMBgkEAgQj8Vl186d3qpVq7z6+gbTsR1DpXfW2ka6X8KXSNeP9nBwpzrvf3NALf73X7nrhqnBu4d0t6uzROSqnp6ek3t27Qru3rWLUChEWXmZ26+iUgqLCo2A3698fp8yDRPXS0/0hO43/Wlf3d3dulw8TRyEQqGMHyddXV2ydes2b/fOXaq2ts7s7OzMTPIkMF9EHiFdUxrPGUP3s/Tt/tMBPByQCdKd/p8NBALDbNueLSLnxOPx6bV7akO1e2rT8bZwmGh+1M3PL5Ci4iLKykqNrq7u3OSrTzLzMwBKMpGko7NTerq7vY6ODlpaWlV7W7vZ1tamUqlUZmlJKKWWmab5kuM4L2nJ4z8BuH+nI/+v3IvRhxoabBjGsSJyoohMJ90CzcoNkgqCeMKnSEdQgJHZkygWi/V2Dxxgh1JqmWVZ7xiGsSCZTO7sZTOo/07Kw/8vAdjbuDL6MAZMv98/xHXd8Z7nTQDGisgQ0sW4RaS7iHyaV4J02t4+pdQuwzA2mqa5BliXSqV29pIqlRMp9/7TBuo/FcC+wJRPMMvDHOzdWsjB3nWZxoS2XrO6SXe6bausrGzdt29f7BOMO/WfCtr/NQB736/KcX/kX1RnikM3qc6cS/6vDMj/B2bTlUvcqB+bAAAAAElFTkSuQmCC">
     <div class="brand-text"><span class="mark">OSUPHOENIX <span>STREAMWORKS</span></span><h1>Style Picker</h1></div>
   </div>
-  <label class="field-inline" for="widget">Widget <select id="widget"></select></label>
   <button type="button" id="refresh" title="Ask Streamer.bot again for the registered widgets">Refresh</button>
+  <button type="button" id="help" title="How the style picker works">? How it works</button>
   <span class="spacer"></span>
   <span class="chip" id="conn"><i></i><span>Not connected</span></span>
   <span class="chip mono" id="libver" title="Panel library version">library –</span>
@@ -242,9 +395,14 @@
   </div>
 </section>
 
+<!-- [LINKED] What you're editing: the shared theme, or one widget. -->
+<nav class="scopes" id="scopes" role="tablist" aria-label="What you're editing"></nav>
+
 <main class="main">
   <!-- LEFT: preview + actions -->
   <div>
+    <!-- [LINKED] All widgets: every widget's real overlay, one tile each. -->
+    <div class="wall" id="wall" hidden></div>
     <div class="stage bg-dark" id="stage">
       <iframe id="frame" title="Live overlay preview"></iframe>
       <div class="diag" id="diag" role="status" hidden><b id="diag-title"></b><span id="diag-text"></span><code id="diag-path"></code></div>
@@ -261,35 +419,50 @@
 
     <div class="card actions">
       <div class="row">
-        <button type="button" class="primary" id="save" disabled>Save look</button>
+        <button type="button" class="primary" id="save" disabled>Save</button>
         <button type="button" id="revert" disabled>Undo changes</button>
         <button type="button" id="use-settings" title="Remove the saved look. The widget goes back to its own Streamer.bot settings.">Use Streamer.bot settings</button>
       </div>
       <div class="status" id="status" role="status"></div>
-
-      <div>
-        <p class="sub-head">Apply to all widgets</p>
-        <div class="row">
-          <label class="toggle" for="all-on"><input type="checkbox" id="all-on"> When saving, also update the other widgets with</label>
-          <select id="all-level" aria-label="What to copy to the other widgets">
-            <option value="theme">colors &amp; fonts</option>
-            <option value="look">the entire look</option>
-          </select>
-        </div>
-        <p class="hint" id="all-hint">Each widget keeps its own saved look; this only copies to them when you save.</p>
-      </div>
-
-      <p class="hint">Alerts have their own tab now (<b>Alerts</b>): a style per alert kind, each with a Test button.</p>
+      <p class="hint" id="scope-hint"></p>
     </div>
+    <!-- [CATALOG] panel widgets they don't have yet (from the product registry), below Save. -->
+    <section class="shop" id="shop" hidden aria-label="More Streamworks widgets"></section>
   </div>
 
   <!-- RIGHT: pickers -->
   <section class="card">
     <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="scope-note" id="scope-note" hidden></div>
     <div id="panes"></div>
   </section>
 </main>
 <div class="toast" id="toast" role="status"></div>
+<!-- [GUIDE] Shown the first time the picker opens; "? How it works" reopens it. -->
+<dialog class="guide" id="guide" aria-labelledby="guide-h">
+  <h2 id="guide-h">How the style picker works</h2>
+  <p>One theme for all your widgets, with room for each one to be different.</p>
+  <div class="map" aria-hidden="true">
+    <span class="t">All widgets · the theme</span>
+    <div>Info Panel<small>follows the theme</small></div>
+    <div class="x">Achievements<small><span class="src"><span class="b here">changed here: shape</span></span></small></div>
+    <div>Donor Ticker<small>follows the theme</small></div>
+  </div>
+  <ol>
+    <li><b>All widgets is your theme.</b> Colors, fonts, shape, skin and effects set there are used by every widget that follows it. Its preview shows every widget at once.</li>
+    <li><b>Each widget has its own tab.</b> Change something there and only that widget is different. The setting is marked <span class="src"><span class="b here">changed here</span></span>. Press <b>↺ theme</b> to follow the theme again, or <b>use for all</b> to make it the theme's value.</li>
+    <li><b>Alerts belong to each widget.</b> A widget's <b>Alerts</b> tab gives each alert, or each achievement type, its own color, headline and celebration: confetti, coins, gems and more.</li>
+    <li><b>One Save keeps everything.</b> Edit as many tabs as you like; a dot marks what isn't saved. Save writes the theme and every changed widget at once, and your overlays update live.</li>
+  </ol>
+  <p class="hint" style="margin-top:14px">A widget that has never been saved keeps its own Streamer.bot settings until you link it: its tab offers <b>Use the shared theme</b>.</p>
+  <div class="row">
+    <label class="toggle"><input type="checkbox" id="guide-again"> Show this each time the picker opens</label>
+    <span class="spacer"></span>
+    <a id="guide-shop" href="https://osuphoenix.com" target="_blank" rel="noopener" class="hint">More Streamworks widgets ↗</a>
+    <button type="button" class="primary" id="guide-ok">Got it</button>
+  </div>
+</dialog>
+
 
 <script>
 (function () {
@@ -300,15 +473,32 @@
 
   // ---------------------------------------------------------------------------
   // STATE
-  //   saved[id]  the widget's saved style (null = using its Streamer.bot settings)
-  //   look       the style being edited (what the preview shows)
-  //   base       what `look` started from, for "Undo changes" and the dirty check
+  //   saved[id]   what's on disk: each widget's saved style (null = using its
+  //               Streamer.bot settings), and saved._theme, the shared theme
+  //   model       what's being edited: the theme, and for each widget
+  //                 linked    follows the theme (false = its Streamer.bot settings)
+  //                 over      settings it changed: { shape: "pill" }
+  //                           (null = "use the library default here, not the theme's")
+  //                 own       settings only it has (alerts, the Achievements coin)
+  //                 settings  the look its overlay reported (unlinked widgets)
+  //   baseModel   the model as last loaded/saved: Undo and "what's unsaved"
+  //   scope       the tab being edited: THEME_ID or a widget id
+  //   look        the object every picker control reads and writes. For the
+  //               theme it IS model.theme; for a widget it's a copy of the
+  //               widget's combined look, and absorb() sorts each change into
+  //               that widget's `over` / `own`. That way none of the controls
+  //               had to change to support the shared theme.
+  //   current     the widget shown in the single preview frame
   // ---------------------------------------------------------------------------
   let client = null, connected = false;
   const widgets = (CFG && CFG.widgets) || {};
   let current = (CFG && CFG.widget) || Object.keys(widgets)[0] || null;
   const saved = {};
-  let look = {}, base = {}, baseFrom = 'none';
+  const THEME_ID = '_theme';
+  let model = { theme: {}, w: {} }, baseModel = { theme: {}, w: {} };
+  let themeIsNew = false, themeNote = '';
+  let scope = THEME_ID;
+  let look = {}, lookPrev = {};
   const clone = (o) => JSON.parse(JSON.stringify(o || {}));
   const same = (a, b) => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b));
   function sortKeys(o) {
@@ -316,6 +506,31 @@
     if (!o || typeof o !== 'object') return o;
     return Object.keys(o).sort().reduce((r, k) => (r[k] = sortKeys(o[k]), r), {});
   }
+
+  // [LINKED] Library keys: what the theme can hold. Everything else in a
+  // look (alerts, a widget's own settings) belongs to that widget only.
+  const LIB_KEYS = new Set((P && P.STYLE_KEYS) || ['preset', 'shape', 'skin', 'texture', 'texturePalette', 'textureColors',
+    'iconShape', 'iconPosition', 'motion', 'effect', 'effectOptions', 'font', 'fontIsGoogle', 'accent', 'accent2', 'alert',
+    'fill', 'text', 'textDim', 'frameColor', 'weight', 'frameWidth', 'radius', 'chamfer', 'notch', 'step', 'scoop', 'cut',
+    'tabHeight', 'tabWidth', 'echoGap', 'echoWidth', 'wingWidth', 'padX', 'padY', 'iconSize', 'textureColor', 'textureScale',
+    'textureOpacity', 'fontScale', 'strokeWidth', 'strokeColor', 'textShadow', 'inMs', 'outMs', 'swapMs', 'glow']);
+  const isLib = (k) => LIB_KEYS.has(k);
+  const libOnly = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => isLib(k) && v !== null && v !== undefined));
+  const ownOnly = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => !isLib(k) && k !== '_overrides' && v !== null && v !== undefined));
+
+  // The look a widget really shows. Later spreads win, like CSS specificity.
+  function effective(id, m = model) {
+    const w = m.w[id];
+    if (!w) return {};
+    if (!w.linked) return clone(w.settings || {});
+    const out = Object.assign({}, clone(m.theme), clone(w.over), clone(w.own));
+    Object.keys(out).forEach(k => { if (out[k] === null || out[k] === undefined) delete out[k]; });
+    return out;
+  }
+  // What a linked widget's look.json holds: its full look + which settings it changed.
+  const savedStyleOf = (id, m = model) => Object.assign(effective(id, m), { _overrides: Object.keys(m.w[id].over).sort() });
+  // Only the parts that are saved (settings reported by an overlay aren't).
+  const projection = (m) => ({ theme: m.theme, w: Object.fromEntries(Object.entries(m.w).map(([id, w]) => [id, { linked: w.linked, over: w.over, own: w.own }])) });
 
   if (!P) {
     document.body.innerHTML = '<p style="padding:24px">The panel library (osw-panels.js) is missing next to this page. Open the picker with the <b>Edit look</b> button in Streamer.bot so OSWTools.dll can set it up.</p>';
@@ -331,13 +546,16 @@
     c.querySelector('span').textContent = text;
   }
   function connect(host, port, password) {
-    if (typeof StreamerbotClient === 'undefined') {
+    // A demo or test page can supply its own client (window.OSW_PICKER_CLIENT,
+    // set by its picker-config.js). The real picker-config.js never does.
+    const Client = window.OSW_PICKER_CLIENT || window.StreamerbotClient;
+    if (typeof Client === 'undefined') {
       setConn('bad', 'Streamer.bot client failed to load');
       status('The Streamer.bot client script could not load (it comes from cdn.jsdelivr.net). Check your internet connection.', 'bad');
       return;
     }
     setConn('warn', 'Connecting…');
-    client = new StreamerbotClient({
+    client = new Client({
       host, port: Number(port) || 8080, password: password || '',
       subscribe: { General: ['Custom'] },
       onConnect: async () => {
@@ -349,6 +567,7 @@
         await discoverWidgets();
         await loadAllSaved();
         await showCurrent();
+        requestCatalog();                 // [CATALOG] in the background; cards appear when it answers
       },
       onDisconnect: () => { connected = false; setConn('bad', 'Disconnected · retrying'); refreshButtons(); },
       onError: () => setConn('bad', 'Can’t reach Streamer.bot'),
@@ -410,11 +629,21 @@
       if (list[id] && typeof list[id] === 'object') widgets[id] = Object.assign({}, widgets[id], list[id]);
     });
     if (!current || !widgets[current]) current = Object.keys(widgets)[0] || null;
-    fillWidgetSelect();
+    renderScopes();
   }
 
+  // [LINKED] Start editing: build the model from what's on disk, then open
+  // the widget the picker was opened from (its "Edit look" button), or the
+  // shared theme if the picker was opened by hand.
+  let firstShow = true;
   async function showCurrent() {
-    if (current) { await openWidget(current, true); return; }
+    if (current) {
+      buildModel();
+      const start = firstShow && CFG && CFG.widget && widgets[CFG.widget] ? CFG.widget : (firstShow ? THEME_ID : scope);
+      firstShow = false;
+      await selectScope(model.w[start] || start === THEME_ID ? start : THEME_ID);
+      return;
+    }
     // Nothing registered yet: say what to do instead of an empty stage.
     $('frame').hidden = true;
     diag('No widgets have registered yet',
@@ -428,77 +657,241 @@
     if (!connected) return status('Not connected to Streamer.bot.', 'bad');
     await checkLibrary();
     await discoverWidgets();
-    await loadAllSaved();
-    await showCurrent();
+    if (isDirty()) {
+      // Keep unsaved edits: only add widgets that registered since.
+      await loadAllSaved();
+      Object.keys(widgets).forEach(id => { if (!model.w[id]) addWidgetToModel(id, model); });
+      Object.keys(widgets).forEach(id => { if (!baseModel.w[id]) baseModel.w[id] = clone(model.w[id]); });
+      buildWall(); renderAll();
+    } else {
+      await loadAllSaved();
+      await showCurrent();
+    }
+    requestCatalog();                     // [CATALOG] a widget may have been installed or added since
     toast(Object.keys(widgets).length ? 'Widgets refreshed' : 'No widgets yet');
   });
 
   // Every registered widget's saved look, so switching widgets and "apply to
   // all" don't need extra round trips.
   async function loadAllSaved() {
-    await Promise.all(Object.keys(widgets).map(async (id) => {
+    // [LINKED] The theme is read the same way: it's saved as a widget "_theme".
+    await Promise.all(Object.keys(widgets).concat(THEME_ID).map(async (id) => {
       const d = await ask('getLook', { widget: id });        // [FILES] reads look.json
       saved[id] = d && d.style ? d.style : null;
     }));
   }
 
   // ---------------------------------------------------------------------------
-  // WIDGETS + PREVIEW
+  // [LINKED] MODEL: from the files on disk to "theme + each widget's changes"
   // ---------------------------------------------------------------------------
-  function fillWidgetSelect() {
-    const sel = $('widget');
-    const ids = Object.keys(widgets);
-    sel.innerHTML = ids.length
-      ? ids.map(id => `<option value="${id}">${escapeHtml(widgets[id].name || id)}</option>`).join('')
-      : '<option value="">No widgets registered yet</option>';
-    sel.disabled = !ids.length;
-    if (current) sel.value = current;
+  function buildModel() {
+    const keepSettings = model.w;
+    const m = { theme: {}, w: {} };
+    themeIsNew = false; themeNote = '';
+    const t = saved[THEME_ID];
+    if (t && typeof t === 'object') m.theme = libOnly(normalizeLook(t));
+    else {
+      // First time with a shared theme. Start it from a saved look (the
+      // widget the picker was opened from, if it has one), so the theme
+      // matches what's already on stream.
+      themeIsNew = true;
+      const ids = Object.keys(widgets);
+      const from = current && saved[current] ? current : ids.find(id => saved[id]);
+      if (from) {
+        m.theme = libOnly(normalizeLook(saved[from]));
+        themeNote = `New: one shared theme for all your widgets. It was started from ${nameOf(from)}'s look. ` +
+          `Where another widget looks different, that difference is kept as its own change, so nothing on stream changes. Save once to keep the theme.`;
+      } else {
+        themeNote = 'New: one shared theme for all your widgets. Nothing is saved yet, so it starts from the library defaults. ' +
+          'Open a widget\'s tab and choose “Use the shared theme” to link it.';
+      }
+    }
+    Object.keys(widgets).forEach(id => addWidgetToModel(id, m, keepSettings[id] && keepSettings[id].settings));
+    model = m;
+    baseModel = clone(m);
   }
-  $('widget').addEventListener('change', async () => {
-    const next = $('widget').value;
-    if (isDirty() && !pendingSwitch) {
-      pendingSwitch = next;
-      $('widget').value = current;
-      status(`You have unsaved changes to ${nameOf(current)}. Save them, or choose ${nameOf(next)} again to discard them.`, 'warn');
+
+  function addWidgetToModel(id, m, settings) {
+    const s = saved[id];
+    if (!s || typeof s !== 'object') { m.w[id] = { linked: false, over: {}, own: {}, settings: settings || null }; return; }
+    const st = normalizeLook(s);
+    const over = {}, own = ownOnly(st);
+    if (Array.isArray(s._overrides)) {
+      // Saved by this picker: it says which settings were its own changes.
+      s._overrides.forEach(k => { if (isLib(k)) over[k] = k in st ? clone(st[k]) : null; });
+    } else {
+      // Saved before the shared theme: whatever differs from the theme becomes
+      // this widget's own change, so it looks exactly the same as before.
+      new Set(Object.keys(m.theme).concat(Object.keys(st))).forEach(k => {
+        if (!isLib(k)) return;
+        if (!(k in st)) over[k] = null;
+        else if (!same(st[k], m.theme[k])) over[k] = clone(st[k]);
+      });
+    }
+    m.w[id] = { linked: true, over, own, settings: settings || null };
+  }
+
+  // Link a widget that was using its Streamer.bot settings, keeping exactly
+  // the look it has (its differences from the theme become its own changes).
+  function linkKeeping(id) {
+    const w = model.w[id];
+    const st = libOnly(w.settings || {});
+    w.over = {};
+    new Set(Object.keys(model.theme).concat(Object.keys(st))).forEach(k => {
+      if (!(k in st)) w.over[k] = null;
+      else if (!same(st[k], model.theme[k])) w.over[k] = clone(st[k]);
+    });
+    w.own = ownOnly(w.settings || {});
+    w.linked = true;
+  }
+  function linkToTheme(id) {
+    const w = model.w[id];
+    w.over = {};
+    w.own = ownOnly(w.settings || {});     // its own settings (alerts, coin) stay
+    w.linked = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // [LINKED] SCOPE: which tab is being edited
+  // ---------------------------------------------------------------------------
+  function bindLook() {
+    if (scope === THEME_ID) look = model.theme;
+    else look = effective(scope);
+    lookPrev = clone(look);
+  }
+  async function selectScope(id) {
+    scope = id;
+    bindLook();
+    $('wall').hidden = id !== THEME_ID;
+    $('stage').hidden = id === THEME_ID;
+    renderShop();
+    syncOptionsTab();
+    renderScopes();
+    renderAll();
+    if (id === THEME_ID) {
+      buildWall();
+      pushPreview(true);
+      $('stage-note').textContent = 'Every widget, with the theme. Click one to open its tab.';
+      status(themeNote ? '' : 'Editing the shared theme.');
+    } else {
+      const w = model.w[id];
+      status(!w || w.linked ? `Editing ${nameOf(id)}.` : `${nameOf(id)} is using its Streamer.bot settings.`);
+      await openWidget(id);
+    }
+    renderScopeNote();
+  }
+
+  function renderScopes() {
+    const nav = $('scopes');
+    if (!nav) return;
+    const writes = pendingWrites();
+    const ids = Object.keys(widgets);
+    const linked = ids.filter(id => model.w[id] && model.w[id].linked).length;
+    const btn = (id, cls, title, sub, dirty) =>
+      `<button type="button" role="tab" class="scope ${cls}" data-scope="${escapeHtml(id)}" aria-selected="${scope === id}">` +
+      `<b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small>${dirty ? '<i class="dot" title="Not saved"></i>' : ''}</button>`;
+    let html = btn(THEME_ID, 'all', 'All widgets', ids.length ? `theme · ${linked} of ${ids.length} follow it` : 'the shared theme', THEME_ID in writes);
+    ids.forEach(id => {
+      const w = model.w[id];
+      const n = w ? Object.keys(w.over).length : 0;
+      const sub = !w || !w.linked ? 'Streamer.bot settings' : n ? `${n} changed here` : 'follows the theme';
+      html += btn(id, w && !w.linked ? 'unlinked' : '', nameOf(id), sub, id in writes);
+    });
+    // [CATALOG] "+ More widgets": jumps to the cards on All widgets.
+    const extra = typeof catalogItems === 'function' && !shopHidden() ? catalogItems() : [];
+    if (extra.length) {
+      const miss = extra.filter(i => i.state === 'missing').length;
+      html += `<button type="button" class="scope more" data-more><b>More widgets</b><small>${miss ? `${miss} not installed` : `${extra.length} waiting for OBS`}</small></button>`;
+    }
+    nav.innerHTML = html;
+  }
+  $('scopes').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-more]')) {
+      if (scope !== THEME_ID) await selectScope(THEME_ID);
+      $('shop').scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    pendingSwitch = null;
-    await openWidget(next, true);
+    const b = e.target.closest('[data-scope]');
+    if (b) selectScope(b.dataset.scope);
   });
-  let pendingSwitch = null;
-  const nameOf = (id) => (widgets[id] && widgets[id].name) || id;
+
+  // The note above the controls: first-time theme, or a widget that isn't linked.
+  function renderScopeNote() {
+    const n = $('scope-note');
+    const w = scope !== THEME_ID && model.w[scope];
+    if (scope === THEME_ID && themeNote) {
+      n.className = 'scope-note info';
+      n.innerHTML = `<b>One theme, every widget</b><span>${escapeHtml(themeNote)}</span><div class="row"><button type="button" data-note="guide">How it works</button><button type="button" data-note="dismiss">OK</button></div>`;
+      n.hidden = false;
+    } else if (w && !w.linked) {
+      n.className = 'scope-note';
+      n.innerHTML = `<b>${escapeHtml(nameOf(scope))} isn't using the shared theme</b>` +
+        `<span>It shows its own Streamer.bot settings. Link it to the theme, or keep its current look as its own changes. Changing anything below also keeps its look and links it.</span>` +
+        `<div class="row"><button type="button" class="primary" data-note="link">Use the shared theme</button><button type="button" data-note="keep">Keep its look</button></div>`;
+      n.hidden = false;
+    } else n.hidden = true;
+  }
+  $('scope-note').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-note]');
+    if (!b) return;
+    const what = b.dataset.note;
+    if (what === 'guide') return openGuide();
+    if (what === 'dismiss') { themeNote = ''; renderScopeNote(); return; }
+    if (what === 'link') linkToTheme(scope); else linkKeeping(scope);
+    bindLook(); modelChanged();
+    renderScopeNote();
+    status(what === 'link' ? `${nameOf(scope)} now follows the theme. Save to keep it.` : `${nameOf(scope)} keeps its look and follows the theme for anything it doesn't change. Save to keep it.`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // WIDGETS + PREVIEW
+  // ---------------------------------------------------------------------------
+  const nameOf = (id) => id === THEME_ID ? 'the theme' : (widgets[id] && widgets[id].name) || id;
 
   // Show the real overlay in the frame. If the widget never registered (it
   // hasn't connected from OBS yet), fall back to a stand-in panel.
-  let frameReady = false, lookWaiter = null;
-  async function openWidget(id, fromServer) {
+  // [LINKED] Switching tabs no longer discards edits (they live in the
+  // model), and the frame only reloads when it's a different widget.
+  let frameReady = false, lookWaiter = null, frameWidget = null;
+  async function openWidget(id) {
     current = id;
-    $('widget').value = id;
     const w = widgets[id];
-    frameReady = false;
     const stage = $('stage');
     stage.querySelectorAll('.fallback, .fallback-note').forEach(n => n.remove());
     const frame = $('frame');
     if (w && (w.fileUrl || w.url)) {
-      frame.hidden = false;
-      loadedPath = prettyPath(w.fileUrl || w.url);
-      gotReport = false;
-      diag('Loading the overlay…', '', false, loadedPath);
-      // file:// frames give no error event when the file is missing, so a
-      // timer stands in for one.
-      diagAfter(8000, () => diag('Couldn’t open the overlay file',
-        'If you moved or renamed it, open it in OBS once (with Streamer.bot running) so it reports its new location, then reopen the picker.', true, loadedPath));
-      frame.src = w.fileUrl || w.url;
       $('stage-note').textContent = `Live preview of ${nameOf(id)} (the real overlay, with live data)`;
-      // Where to start editing from: the saved look, or, if there isn't one,
-      // whatever the overlay is showing now (its Streamer.bot settings).
-      if (saved[id]) startEditing(saved[id], 'saved');
-      else {
-        startEditing({}, 'none');
+      let loaded = null;
+      if (frameWidget !== id || frame.hidden) {
+        // Until the new page loads, the OLD one still answers messages, so
+        // anything we ask must wait for this (or it reports the old look).
+        loaded = new Promise((res) => { frame.addEventListener('load', res, { once: true }); setTimeout(res, 8000); });
+        frameWidget = id;
+        frameReady = false;
+        alertKinds = null; alertBase = null; widgetOptions = null; syncOptionsTab();
+        frame.hidden = false;
+        loadedPath = prettyPath(w.fileUrl || w.url);
+        gotReport = false;
+        diag('Loading the overlay…', '', false, loadedPath);
+        // file:// frames give no error event when the file is missing, so a
+        // timer stands in for one.
+        diagAfter(8000, () => diag('Couldn’t open the overlay file',
+          'If you moved or renamed it, open it in OBS once (with Streamer.bot running) so it reports its new location, then reopen the picker.', true, loadedPath));
+        frame.src = w.fileUrl || w.url;
+      } else pushPreview(true);
+      // A widget using its Streamer.bot settings: ask the overlay what it
+      // shows, so "Keep its look" (and any first edit) keeps exactly that.
+      const mw = model.w[id];
+      if (mw && !mw.linked && !mw.settings) {
+        if (loaded) await loaded;
         const reported = await askOverlayLook();
-        if (reported && reported.style) startEditing(reported.style, reported.from);
+        if (reported && reported.style && model.w[id] && !model.w[id].linked) {
+          model.w[id].settings = normalizeLook(reported.style);
+          if (scope === id) { bindLook(); renderAll(); }
+        }
       }
     } else {
+      frameWidget = null;
       diagDone();
       frame.hidden = true;
       frame.removeAttribute('src');
@@ -511,10 +904,176 @@
       panel.dataset.oswManual = '';
       panel.innerHTML = sampleContent('Latest Follower', 'NightOwl_TV', 'follow', true);
       stage.appendChild(panel);
-      startEditing(saved[id] || {}, saved[id] ? 'saved' : 'none');
       $('stage-note').textContent = 'Stand-in preview';
+      pushPreview(true);
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // [CATALOG] WIDGETS THEY DON'T HAVE YET
+  // The "OSW Panels" action answers op "catalog" from the product registry
+  // (the Google Sheet the DLL reads for update checks): every product with a
+  // "Panel Widget" column, and whether its Streamer.bot part is installed.
+  // Widgets that already have a tab are skipped. The rest show on All widgets
+  // as cards, previewed with the streamer's OWN theme ("here's how it would
+  // look on your stream"), with the product's page:
+  //   not installed  -> "Not installed" + Get it in the shop
+  //   installed      -> its Streamer.bot part is there, but its overlay never
+  //                     connected: how to add it to OBS
+  //   coming soon    -> "Coming soon" + Learn more
+  // An older DLL without the op, or no internet: no answer, nothing shown.
+  // ---------------------------------------------------------------------------
+  let catalog = null;
+  const SHOP_KEY = 'osw-picker-shop';
+  const shopHidden = () => { try { return localStorage.getItem(SHOP_KEY) === 'hidden'; } catch (e) { return false; } };
+  const webUrl = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u.trim())) ? u.trim() : null;
+  const shopUrl = () => webUrl(catalog && catalog.shopUrl) || 'https://osuphoenix.com';
+
+  async function requestCatalog() {
+    // The sheet can take a few seconds the first time (then it's cached for an hour).
+    const d = await ask('catalog', {}, 15000);
+    if (!d || !Array.isArray(d.products)) return;
+    catalog = d;
+    $('guide-shop').href = shopUrl();
+    renderScopes();
+    renderShop();
+  }
+  // Newer than? Plain "1.2.10" style versions; anything else counts as "no".
+  function newer(a, b) {
+    const pa = String(a || '').split('.').map(Number), pb = String(b || '').split('.').map(Number);
+    if (!pa.length || !pb.length || pa.some(isNaN) || pb.some(isNaN)) return false;
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+  function catalogItems() {
+    if (!catalog || !Array.isArray(catalog.products)) return [];
+    return catalog.products
+      .filter(p => p && p.widget && !widgets[p.widget] && webUrl(p.url))
+      .map(p => Object.assign({}, p, {
+        state: p.installed ? 'installed' : /^(coming[- ]soon|planned|soon)$/.test(p.status || '') ? 'soon' : 'missing'
+      }))
+      // Not installed first (that's the point), then coming soon, then installed-but-no-overlay.
+      .sort((a, b) => ({ missing: 0, soon: 1, installed: 2 }[a.state] - { missing: 0, soon: 1, installed: 2 }[b.state]) || String(a.name).localeCompare(b.name));
+  }
+  function renderShop() {
+    const box = $('shop');
+    const items = catalogItems();
+    box.hidden = scope !== THEME_ID || !items.length || shopHidden();
+    if (box.hidden) { box.innerHTML = ''; return; }
+    const missing = items.filter(i => i.state === 'missing').length;
+    box.innerHTML = `<div class="shop-head"><h2>More Streamworks widgets</h2><small>${missing ? 'previewed with your theme' : 'installed, waiting for their overlay'}</small>` +
+      `<button type="button" data-shop-hide title="Hide these suggestions (the “How it works” guide links to the shop)">Hide</button></div><div class="shop-grid"></div>`;
+    const grid = box.querySelector('.shop-grid');
+    items.forEach(it => {
+      const url = webUrl(it.url);
+      const badge = { missing: '<span class="badge missing">Not installed</span>', installed: '<span class="badge installed">Installed</span>', soon: '<span class="badge">Coming soon</span>' }[it.state];
+      const text = it.state === 'installed'
+        ? 'Its Streamer.bot part is installed. Add its overlay to OBS as a Local file browser source (with Streamer.bot running), then press Refresh to style it here.'
+        : (it.tagline || (it.state === 'soon' ? 'On its way to the Streamworks shop.' : 'Works with this style picker and your theme.'));
+      const upd = it.state === 'installed' && newer(it.currentVersion, it.installedVersion)
+        ? `<span class="upd">Update available: ${escapeHtml(it.installedVersion)} → ${escapeHtml(it.currentVersion)}</span>` : '';
+      const link = it.state === 'missing'
+        ? `<a class="btn primary" href="${escapeHtml(url)}" target="_blank" rel="noopener">Get it in the shop ↗</a>`
+        : `<a class="btn" href="${escapeHtml(url)}" target="_blank" rel="noopener">${it.state === 'soon' ? 'Learn more' : 'Product page'} ↗</a>`;
+      const card = el(`<article class="shop-card" data-code="${escapeHtml(it.code)}">
+        <div class="stage bg-${(document.querySelector('[data-bg][aria-pressed=true]') || { dataset: { bg: 'dark' } }).dataset.bg}">
+          <div class="osw-panel" data-osw-manual>${sampleContent({ missing: 'Your theme on', soon: 'Coming soon', installed: 'Ready for its overlay' }[it.state], escapeHtml(it.name), 'star', true)}</div></div>
+        <div class="body"><div class="name">${escapeHtml(it.name)} ${badge}</div><p>${escapeHtml(text)}</p>
+          <div class="actions">${link}${upd}</div></div></article>`);
+      grid.appendChild(card);
+    });
+    paintShop();
+  }
+  // The cards wear the theme being edited, so they change as it does.
+  function paintShop() {
+    $('shop').querySelectorAll('.shop-card .osw-panel').forEach(p => showLook(p, clone(model.theme)));
+  }
+  $('shop').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-shop-hide]')) return;
+    try { localStorage.setItem(SHOP_KEY, 'hidden'); } catch (e2) { /* stays hidden until reload */ }
+    $('shop').hidden = true; $('shop').innerHTML = '';
+    renderScopes();
+    toast('Hidden. “How it works” still links to the shop.');
+  });
+  // The guide's shop link brings the suggestions back.
+  $('guide-shop').addEventListener('click', () => {
+    try { localStorage.removeItem(SHOP_KEY); } catch (e) { /* ignore */ }
+    setTimeout(() => { renderScopes(); renderShop(); }, 0);
+  });
+
+  // ---------------------------------------------------------------------------
+  // [LINKED] THE WALL: on "All widgets", every widget's real overlay in its
+  // own tile, so a theme change shows everywhere at once. Each tile has room
+  // around it (padding + a name bar), and clicking one opens its tab.
+  // ---------------------------------------------------------------------------
+  const tiles = new Map();          // id -> { el, frame, fallback }
+  function buildWall() {
+    const wall = $('wall');
+    const ids = Object.keys(widgets);
+    if (!ids.length) { wall.innerHTML = '<p class="hint">No widgets have registered yet. Open one in OBS while Streamer.bot is running, then press Refresh.</p>'; tiles.clear(); return; }
+    // Keep tiles that exist (no reload), add new ones, drop removed ones.
+    [...tiles.keys()].forEach(id => { if (!widgets[id]) { tiles.get(id).el.remove(); tiles.delete(id); } });
+    const bg = document.querySelector('[data-bg][aria-pressed=true]');
+    ids.forEach(id => {
+      let t = tiles.get(id);
+      if (!t) {
+        const w = widgets[id];
+        const el = document.createElement('div');
+        el.className = 'tile';
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.dataset.w = id;
+        el.innerHTML = `<div class="tname"><span></span><small></small></div><div class="stage bg-${bg ? bg.dataset.bg : 'dark'}"></div>`;
+        const st = el.querySelector('.stage');
+        t = { el, frame: null, fallback: null };
+        const url = w && (w.fileUrl || w.url);
+        if (url) {
+          const fr = document.createElement('iframe');
+          fr.title = `${nameOf(id)} preview`;
+          fr.tabIndex = -1;
+          fr.addEventListener('load', () => postStyle(fr, id));
+          fr.src = url;
+          st.appendChild(fr);
+          t.frame = fr;
+        } else {
+          const panel = document.createElement('div');
+          panel.className = 'osw-panel fallback';
+          panel.dataset.oswManual = '';
+          panel.innerHTML = sampleContent(nameOf(id), 'Stand-in preview', 'star', true);
+          st.appendChild(panel);
+          t.fallback = panel;
+        }
+        el.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-tile-link]');
+          if (b) { e.stopPropagation(); linkToTheme(b.dataset.tileLink); modelChanged(); return; }
+          selectScope(id);
+        });
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectScope(id); } });
+        tiles.set(id, t);
+      }
+      wall.appendChild(t.el);           // keeps registration order
+    });
+    labelTiles();
+  }
+  function labelTiles() {
+    tiles.forEach((t, id) => {
+      const w = model.w[id];
+      const n = w ? Object.keys(w.over).length : 0;
+      t.el.querySelector('.tname span').textContent = nameOf(id);
+      t.el.querySelector('.tname small').textContent = !w || !w.linked ? 'its Streamer.bot settings' : n ? `${n} changed here` : 'follows the theme';
+      const old = t.el.querySelector('[data-tile-link]'); if (old) old.remove();
+      if (w && !w.linked) t.el.querySelector('.tname').insertAdjacentHTML('beforeend', `<button type="button" data-tile-link="${escapeHtml(id)}">Use the theme</button>`);
+    });
+  }
+  // A tile's overlay finished starting: send it its look.
+  window.addEventListener('message', (ev) => {
+    const m = ev.data;
+    if (!m || m.type !== 'osw-overlay-status' || m.stage !== 'library-ready') return;
+    tiles.forEach((t, id) => { if (t.frame && ev.source === t.frame.contentWindow) postStyle(t.frame, id); });
+  });
 
   // ---- Preview diagnostics ------------------------------------------------
   // The overlay reports its startup steps (osw-overlay-status). Each step
@@ -575,6 +1134,7 @@
     frameReady = true;
     pushPreview(true);
     alertKinds = null; setTimeout(askAlertKinds, 300); setTimeout(askAlertKinds, 1500);   // [ALERTS]
+    setTimeout(askOptions, 300); setTimeout(askOptions, 1500);                             // [OPTIONS]
     // The overlay reports while it's still loading, so by now it has usually
     // spoken already. Only arm the "didn't start" note if it hasn't.
     if (gotReport) return;
@@ -604,14 +1164,36 @@
 
   // Send the edited look to the preview. Debounced: dragging a slider sends
   // dozens of changes a second, but the overlay only needs the latest.
+  // [LINKED] What goes out is each widget's COMBINED look (theme + its
+  // changes + its own settings). Editing the theme updates every tile on the
+  // wall; editing a widget updates its frame.
   let pushTimer = null;
+  const showLook = (panel, style) => (P.update ? P.update(panel, style) : P.apply(panel, style, { fresh: true }));
+  function postStyle(frame, id) {
+    const w = model.w[id];
+    if (!frame || !frame.contentWindow || !w) return;
+    try {
+      // A widget on its Streamer.bot settings shows its own look, untouched.
+      if (!w.linked) frame.contentWindow.postMessage({ type: 'osw-style-preview-end' }, '*');
+      else frame.contentWindow.postMessage({ type: 'osw-style-preview', style: effective(id) }, '*');
+    } catch (e) { /* frame not ready yet: it gets the look when it reports in */ }
+  }
   function pushPreview(now) {
     clearTimeout(pushTimer);
     const send = () => {
+      if (scope === THEME_ID) {
+        tiles.forEach((t, id) => {
+          if (t.frame) postStyle(t.frame, id);
+          else if (t.fallback) showLook(t.fallback, effective(id));
+        });
+        labelTiles();
+        paintShop();
+        return;
+      }
       const fb = $('stage').querySelector('.osw-panel.fallback');
-      if (fb) { P.apply(fb, look, { fresh: true }); return; }
+      if (fb) { showLook(fb, effective(current)); return; }
       const f = $('frame');
-      if (!f.hidden && f.contentWindow) f.contentWindow.postMessage({ type: 'osw-style-preview', style: look }, '*');
+      if (!f.hidden && f.contentWindow && current) postStyle(f, current);
     };
     if (now) send(); else pushTimer = setTimeout(send, 60);
   }
@@ -630,84 +1212,140 @@
     return out;
   }
 
-  function startEditing(style, from) {
-    style = normalizeLook(style);
-    look = clone(style);
-    base = clone(style);
-    baseFrom = from;
-    renderAll();
-    pushPreview(true);
-    if (from === 'saved') status(`Editing ${nameOf(current)}’s saved look.`);
-    else if (from === 'settings') status(`${nameOf(current)} has no saved look yet. These are its Streamer.bot settings; saving makes them a saved look.`);
-    else status(`${nameOf(current)} has no saved look yet.`);
-  }
-
   // ---------------------------------------------------------------------------
   // EDITING
   // ---------------------------------------------------------------------------
-  const isDirty = () => !same(look, base);
   function set(key, value) {
     if (value === undefined || value === null || value === '') delete look[key];
     else look[key] = value;
     changed();
   }
+  // Every control calls changed() after it edits `look`.
   function changed() {
+    absorb();
     pushPreview();
     refreshSelections();
     refreshButtons();
   }
-  function refreshButtons() {
-    const d = isDirty();
-    $('save').disabled = !connected || !current || (!d && baseFrom === 'saved');
-    $('save').innerHTML = d ? '<span class="dirty-dot"></span>Save look' : 'Save look';
-    $('revert').disabled = !d;
-    $('use-settings').disabled = !connected || !current || saved[current] == null;
+  // After the model itself changed (reset, use for all, link, undo).
+  function modelChanged() {
+    pushPreview(true);
+    renderAll();
   }
-  $('revert').addEventListener('click', () => { look = clone(base); renderAll(); pushPreview(true); status('Changes undone.'); });
+
+  // [LINKED] Sort what just changed in `look` into the right place.
+  //   On the theme: `look` is model.theme, so it's already there.
+  //   On a widget:  a library setting equal to the theme's follows the theme
+  //                 again; any other value is this widget's change; a
+  //                 setting cleared here while the theme sets it becomes
+  //                 null ("library default here"). Anything else (alerts,
+  //                 the coin) is the widget's own.
+  function absorb() {
+    if (scope === THEME_ID) {
+      Object.keys(model.theme).forEach(k => { if (!isLib(k) || model.theme[k] === null || model.theme[k] === undefined) delete model.theme[k]; });
+      // A widget that changed this setting on its own tab keeps its value.
+      // Say so, or it looks like the change "didn't work" on that widget.
+      const moved = Object.keys(Object.assign({}, lookPrev, look)).filter(k => isLib(k) && !same(lookPrev[k], look[k]));
+      const keep = Object.keys(model.w).filter(id => model.w[id].linked && moved.some(k => k in model.w[id].over));
+      if (keep.length) status(`${keep.map(nameOf).join(' and ')} ${keep.length > 1 ? 'keep their' : 'keeps its'} own ${moved.filter(k => keep.some(id => k in model.w[id].over)).join(', ')}, changed on ${keep.length > 1 ? 'their tabs' : 'its tab'}. Open ${keep.length > 1 ? 'one' : 'it'} and press ↺ theme to follow the theme.`);
+      lookPrev = clone(look);
+      return;
+    }
+    const w = model.w[scope];
+    if (!w) return;
+    if (!w.linked) { linkKeeping(scope); renderScopeNote(); }    // first edit: keep its look, link it
+    const prev = lookPrev;
+    new Set(Object.keys(prev).concat(Object.keys(look))).forEach(k => {
+      if (same(prev[k], look[k])) return;
+      const has = look[k] !== undefined && look[k] !== null;
+      if (isLib(k)) {
+        if (has && same(look[k], model.theme[k])) delete w.over[k];
+        else if (has) w.over[k] = clone(look[k]);
+        else if (k in model.theme) w.over[k] = null;
+        else delete w.over[k];
+      } else if (k !== '_overrides') {
+        if (has) w.own[k] = clone(look[k]); else delete w.own[k];
+      }
+    });
+    lookPrev = clone(look);
+  }
+
+  // [LINKED] What Save would write. The theme, when it changed; each linked
+  // widget whose saved look would be different (its own edits, or a theme
+  // change it follows); and, once, widgets saved before the shared theme,
+  // so their list of changes gets recorded.
+  function pendingWrites() {
+    const out = {};
+    const anyLinked = Object.values(model.w).some(w => w.linked);
+    if (!same(model.theme, baseModel.theme) || (themeIsNew && anyLinked)) out[THEME_ID] = clone(model.theme);
+    Object.keys(model.w).forEach(id => {
+      const w = model.w[id], b = baseModel.w[id];
+      if (!w.linked) return;                         // unlinking is "Use Streamer.bot settings": saved right away
+      const now = savedStyleOf(id, model);
+      const was = b && b.linked ? savedStyleOf(id, baseModel) : null;
+      const recorded = saved[id] && Array.isArray(saved[id]._overrides);
+      if (!same(now, was) || !recorded) out[id] = now;
+    });
+    return out;
+  }
+  const isDirty = () => Object.keys(pendingWrites()).length > 0;
+
+  function refreshButtons() {
+    const writes = pendingWrites();
+    const n = Object.keys(writes).length;
+    $('save').disabled = !connected || !n;
+    $('save').innerHTML = n ? `<span class="dirty-dot"></span>Save${n > 1 ? ` (${n} files)` : ''}` : 'Save';
+    $('revert').disabled = !n;
+    const w = scope !== THEME_ID && model.w[scope];
+    $('use-settings').hidden = scope === THEME_ID;
+    $('use-settings').disabled = !connected || !w || saved[scope] == null;
+    $('scope-hint').textContent = scope === THEME_ID
+      ? 'Editing the shared theme: every widget that follows it changes with it.'
+      : w && w.linked
+        ? `Editing ${nameOf(scope)} only. Settings marked “theme” follow All widgets; change one here and only ${nameOf(scope)} is different.`
+        : `${nameOf(scope)} shows its Streamer.bot settings until you link it or change something.`;
+    renderScopes();
+  }
+  $('revert').addEventListener('click', () => {
+    const settings = {};
+    Object.keys(model.w).forEach(id => { settings[id] = model.w[id].settings; });
+    model = clone(baseModel);
+    Object.keys(model.w).forEach(id => { model.w[id].settings = settings[id] || null; });
+    bindLook(); modelChanged(); renderScopeNote();
+    status('Changes undone.');
+  });
 
   // ---------------------------------------------------------------------------
-  // SAVE  (+ apply to all)
+  // SAVE: the theme and every changed widget, in ONE call
   // ---------------------------------------------------------------------------
-  // The theme keys, per INTEGRATION.md.
+  // The theme keys, per INTEGRATION.md (the swatches preview with these).
   const THEME_KEYS = ['accent', 'accent2', 'alert', 'text', 'textDim', 'fill', 'font', 'fontIsGoogle', 'fontScale', 'weight',
     'strokeWidth', 'strokeColor', 'textShadow', 'textureColor', 'frameColor'];
 
   $('save').addEventListener('click', async () => {
-    const styles = { [current]: clone(look) };
-    const skipped = [];
-    if ($('all-on').checked) {
-      const level = $('all-level').value;
-      for (const id of Object.keys(widgets)) {
-        if (id === current) continue;
-        if (level === 'look') { styles[id] = clone(look); continue; }
-        // Colors & fonts only: merge into that widget's own saved look. A
-        // widget with no saved look yet is left alone, since we can't see its
-        // current settings from here and would otherwise replace its shape.
-        if (!saved[id]) { skipped.push(nameOf(id)); continue; }
-        const merged = clone(saved[id]);
-        THEME_KEYS.forEach(k => { if (k in look) merged[k] = clone(look[k]); else delete merged[k]; });
-        styles[id] = merged;
-      }
-    }
-    await sendSave(styles, skipped);
+    const styles = pendingWrites();
+    if (!Object.keys(styles).length) return;
+    await sendSave(styles);
   });
 
+  // Back to its own Streamer.bot settings: saved right away, for this widget only.
   $('use-settings').addEventListener('click', async () => {
-    await sendSave({ [current]: null }, []);
+    if (scope === THEME_ID) return;
+    await sendSave({ [scope]: null });
   });
 
   // Call the action, then wait for the OSW_Style broadcast(s) to come back.
   // That round trip is the real confirmation: the action ran, stored the
   // look, and the overlays were told.
   let awaiting = null;
-  async function sendSave(styles, skipped) {
+  async function sendSave(styles) {
     if (!connected) return status('Not connected to Streamer.bot.', 'bad');
     const ids = Object.keys(styles);
     status('Saving…');
     $('save').disabled = true;
     const confirmed = new Promise((resolve) => {
       const pending = new Set(ids);
-      const timer = setTimeout(() => { awaiting = null; resolve(false); }, 4000);
+      const timer = setTimeout(() => { awaiting = null; resolve(false); }, 5000);
       awaiting = (widget) => {
         pending.delete(widget);
         if (!pending.size) { clearTimeout(timer); awaiting = null; resolve(true); }
@@ -726,20 +1364,24 @@
       return status('No confirmation from Streamer.bot. Check that the "OSW Panels" action exists and uses OSWTools.dll.', 'bad');
     }
     ids.forEach(id => { saved[id] = styles[id] ? clone(styles[id]) : null; });
-    if (styles[current] === null) {
-      // Back to Streamer.bot settings: start over from what the overlay shows.
-      await openWidget(current, true);
-      status(`${nameOf(current)} is using its Streamer.bot settings again.`, 'ok');
+    if (ids.length === 1 && styles[ids[0]] === null) {
+      // Back to Streamer.bot settings: forget its changes, ask the overlay what it shows.
+      const id = ids[0];
+      model.w[id] = { linked: false, over: {}, own: {}, settings: null };
+      baseModel.w[id] = clone(model.w[id]);
+      frameWidget = null;                         // reload the frame so it shows its settings again
+      await selectScope(id);
+      status(`${nameOf(id)} is using its Streamer.bot settings again.`, 'ok');
       toast('Saved look removed');
-    } else {
-      base = clone(look); baseFrom = 'saved';
-      refreshButtons();
-      const others = ids.length - 1;
-      status(`Saved${others ? ` · ${others} other widget${others > 1 ? 's' : ''} updated` : ''}.` +
-        (skipped.length ? ` Skipped ${skipped.join(', ')}: no saved look yet. Open ${skipped.length > 1 ? 'them' : 'it'} here and save once first.` : ''),
-        skipped.length ? 'warn' : 'ok');
-      toast('Saved');
+      return;
     }
+    // Everything written is now the baseline. Edits made while saving stay unsaved.
+    if (THEME_ID in styles) { baseModel.theme = clone(styles[THEME_ID]); themeIsNew = false; }
+    ids.forEach(id => { if (id !== THEME_ID && model.w[id]) baseModel.w[id] = clone(model.w[id]); });
+    refreshButtons();
+    const names = ids.map(id => id === THEME_ID ? 'theme' : nameOf(id));
+    status(`Saved: ${names.join(', ')}.`, 'ok');
+    toast('Saved');
   }
 
   function onCustom(payload) {
@@ -762,7 +1404,7 @@
   function testAlert(kind, platform) {
     const fb = $('stage').querySelector('.osw-panel.fallback');
     if (fb) {                                      // no real overlay: just show the celebration
-      const st = P.resolveAlert(look.alerts, kind, platform);
+      const st = P.resolveAlert(effective(current).alerts, kind, platform);
       fb.classList.add('is-alert');
       P.playAlert(fb, st);
       setTimeout(() => fb.classList.remove('is-alert'), st.duration * 1000);
@@ -776,6 +1418,7 @@
   // The widget's alert kinds come from the overlay itself ('osw-get-alerts'),
   // so each widget brings its own list. Asked on every frame load.
   let alertKinds = null;                           // null = not answered (yet)
+  let alertBase = null;                            // the widget's own default alerts, if it has any
   function askAlertKinds() {
     const f = $('frame');
     try { if (!f.hidden && f.contentWindow) f.contentWindow.postMessage({ type: 'osw-get-alerts' }, '*'); } catch (e) { /* not ready */ }
@@ -784,9 +1427,183 @@
     const m = ev.data;
     if (m && m.type === 'osw-alerts' && ev.source === $('frame').contentWindow && Array.isArray(m.kinds)) {
       alertKinds = m.kinds;
+      // [ALERTS] A widget with its own built-in alert table (Achievements:
+      // purple Hype Train, gold Multiplier...) sends it as `defaults`, so the
+      // tab starts from what the overlay really shows, not library defaults.
+      alertBase = m.defaults && typeof m.defaults === 'object' ? m.defaults : null;
       renderFields();
     }
   });
+
+  // ---------------------------------------------------------------------------
+  // [OPTIONS] A WIDGET'S OWN TAB
+  // Some widgets have settings no other widget has (the Achievements design,
+  // its coin, its glow arcs). The overlay describes them ('osw-options'):
+  //   { widget, tab: 'Achievement', designKey: 'design',
+  //     designs: [{ id, label, blurb, sections: [{ title, hint, fields }] }],
+  //     defaults: { design, coin: {...}, layout: {...}, labelColor } }
+  // and this tab is drawn from that, so a new design or setting added to the
+  // widget shows up here without changing the picker. Field types: segment,
+  // range, select, toggle, image, color (see osw-achievement.js).
+  // These settings are the widget's own: never part of the theme.
+  // ---------------------------------------------------------------------------
+  let widgetOptions = null;
+  function askOptions() {
+    const f = $('frame');
+    try { if (!f.hidden && f.contentWindow) f.contentWindow.postMessage({ type: 'osw-get-options' }, '*'); } catch (e) { /* not ready */ }
+  }
+  window.addEventListener('message', (ev) => {
+    const m = ev.data;
+    if (!m || m.type !== 'osw-options' || ev.source !== $('frame').contentWindow || m.widget !== current) return;
+    const had = !!widgetOptions;
+    widgetOptions = Array.isArray(m.designs) && m.designs.length ? m : null;
+    syncOptionsTab();
+    if (widgetOptions || had) renderFields();
+  });
+  // The tab only shows on a widget that has options.
+  function syncOptionsTab() {
+    const b = $('tabs').querySelector('[data-tab="options"]');
+    if (!b) return;
+    const on = scope !== THEME_ID && !!widgetOptions;
+    b.hidden = !on;
+    if (on) b.textContent = String(widgetOptions.tab || 'Widget');
+    if (!on && b.getAttribute('aria-selected') === 'true') $('tabs').querySelector('[data-tab="presets"]').click();
+  }
+
+  // Paths like "coin.arcs.count". Reading falls back to the widget's
+  // defaults, so a slider shows the real value even with nothing saved.
+  function optGet(path) {
+    const walk = (o) => path.split('.').reduce((v, k) => (v && typeof v === 'object') ? v[k] : undefined, o);
+    const v = walk(look);
+    return v !== undefined ? v : walk(widgetOptions && widgetOptions.defaults);
+  }
+  // Writing copies the whole top-level setting (look.coin) first, so the
+  // look always holds a complete object, not half of one.
+  function optSet(path, value) {
+    const keys = path.split('.'), top = keys[0];
+    if (keys.length === 1) { look[top] = value; changed(); return; }
+    const base = look[top] !== undefined ? look[top] : (widgetOptions && widgetOptions.defaults && widgetOptions.defaults[top]) || {};
+    const obj = clone(base);
+    let o = obj;
+    keys.slice(1, -1).forEach(k => { if (!o[k] || typeof o[k] !== 'object') o[k] = {}; o = o[k]; });
+    o[keys[keys.length - 1]] = value;
+    look[top] = obj;
+    changed();
+  }
+
+  // Coin images: read the picked file, shrink it on a canvas and keep it as
+  // a WebP data URL inside the look (the browser never reveals the file's
+  // path, and the overlay in OBS couldn't open it anyway). 384 px is twice
+  // the coin's size on a 1080p canvas, so it stays sharp.
+  function prepareImage(file, max = 384) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const src = URL.createObjectURL(file);
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * k));
+        c.height = Math.max(1, Math.round(img.naturalHeight * k));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(src);
+        let url = c.toDataURL('image/webp', 0.9);              // keeps transparency, small
+        if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');   // browsers without WebP encoding
+        resolve(url);
+      };
+      img.onerror = () => { URL.revokeObjectURL(src); reject(new Error('not an image this browser can read')); };
+      img.src = src;
+    });
+  }
+  const dataKB = (url) => Math.max(1, Math.round((url.length - url.indexOf(',') - 1) * 0.75 / 1024));
+  const fmtUnit = (v, unit) => unit === '%' ? Math.round(v * 100) + '%' : unit === '×' ? (+v).toFixed(1).replace(/\.0$/, '') + '×'
+    : unit === 's' ? (+v).toFixed(1) + ' s' : unit ? v + ' ' + unit : String(v);
+
+  function optField(box, fd) {
+    const v = optGet(fd.key);
+    const label = escapeHtml(fd.label || fd.key);
+    if (fd.type === 'segment') {
+      const f = el(`<div class="f full"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${(fd.options || []).map(o =>
+        `<button type="button" data-v="${escapeHtml(o.v)}" aria-pressed="${o.v === v}">${escapeHtml(o.l)}</button>`).join('')}</div></div>`);
+      f.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        f.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+        optSet(fd.key, b.dataset.v);
+      }));
+      box.appendChild(f);
+    } else if (fd.type === 'range') {
+      const f = el(`<label class="f"><span>${label} <output>${fmtUnit(v, fd.unit)}</output></span>
+        <input type="range" min="${fd.min}" max="${fd.max}" step="${fd.step || 1}" value="${v}"></label>`);
+      const r = f.querySelector('input'), o = f.querySelector('output');
+      r.addEventListener('input', () => { o.textContent = fmtUnit(r.value, fd.unit); optSet(fd.key, Number(r.value)); });
+      box.appendChild(f);
+    } else if (fd.type === 'select') {
+      const f = el(`<label class="f"><span>${label}</span><select>${(fd.options || []).map(o =>
+        `<option value="${escapeHtml(o.v)}"${o.v === v ? ' selected' : ''}>${escapeHtml(o.l)}</option>`).join('')}</select></label>`);
+      f.querySelector('select').addEventListener('change', (e) => optSet(fd.key, e.target.value));
+      box.appendChild(f);
+    } else if (fd.type === 'toggle') {
+      const f = el(`<label class="f full toggle"><input type="checkbox"${v ? ' checked' : ''}> ${label}</label>`);
+      f.querySelector('input').addEventListener('change', (e) => optSet(fd.key, e.target.checked));
+      box.appendChild(f);
+    } else if (fd.type === 'color') {
+      const auto = fd.auto || { v: 'auto', l: 'Automatic' };
+      const isAuto = v === undefined || v === null || v === auto.v;
+      const f = el(`<div class="f"><span>${label}</span><div class="pair">
+        <input type="color" value="${hexOf(isAuto ? '#ff8a8f' : v, '#ff8a8f')}" aria-label="${label}"${isAuto ? ' disabled' : ''}>
+        <label class="toggle"><input type="checkbox"${isAuto ? ' checked' : ''}> ${escapeHtml(auto.l)}</label></div></div>`);
+      const [c, chk] = f.querySelectorAll('input');
+      c.addEventListener('input', () => optSet(fd.key, c.value));
+      chk.addEventListener('change', () => { c.disabled = chk.checked; optSet(fd.key, chk.checked ? auto.v : c.value); });
+      box.appendChild(f);
+    } else if (fd.type === 'image') {
+      const has = typeof v === 'string' && v.startsWith('data:image/');
+      const f = el(`<div class="f full imgslot"><div class="thumb"${has ? ` style="background-image:url('${v.replace(/'/g, '%27')}')"` : ''}></div>
+        <div class="info"><b>${label}</b><small>${has ? `Your image · ${dataKB(v)} KB` : escapeHtml(fd.empty || 'Default')}</small>
+        <div class="row"><label class="btnlike">Choose image<input type="file" accept="image/*"></label>
+        ${has ? '<button type="button" data-default>Use default</button>' : ''}</div></div></div>`);
+      f.querySelector('input[type=file]').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try { optSet(fd.key, await prepareImage(file)); renderFields(); status(`${fd.label}: image added. Save to keep it.`); }
+        catch (err) { status(`Couldn’t use that file: ${err.message}.`, 'bad'); }
+      });
+      const d = f.querySelector('[data-default]');
+      if (d) d.addEventListener('click', () => { optSet(fd.key, null); renderFields(); });
+      box.appendChild(f);
+    }
+  }
+
+  function buildOptions(outer) {
+    const o = scope !== THEME_ID && widgetOptions;
+    if (!o) { outer.appendChild(el('<p class="hint">This widget has no settings of its own.</p>')); return; }
+    const dk = o.designKey || 'design';
+    const curId = optGet(dk) || o.designs[0].id;
+    const d = o.designs.find(x => x.id === curId) || o.designs[0];
+
+    const top = section(outer, 'Design', o.designs.length > 1 ? 'how it looks and moves' : 'more designs are on the way');
+    const cards = el('<div class="design-cards"></div>');
+    o.designs.forEach(x => {
+      const b = el(`<button type="button" class="design-card" aria-pressed="${x.id === d.id}"><b>${escapeHtml(x.label)}</b><small>${escapeHtml(x.blurb || '')}</small></button>`);
+      b.addEventListener('click', () => { if (x.id !== d.id) { optSet(dk, x.id); renderFields(); } });
+      cards.appendChild(b);
+    });
+    top.appendChild(cards);
+    const acts = el('<div class="row full"><button type="button" data-play>▶ Play it</button><button type="button" data-reset>Reset these settings</button></div>');
+    acts.querySelector('[data-play]').addEventListener('click', () => testAlert((alertKinds && alertKinds[0] && alertKinds[0].id) || 'standard'));
+    acts.querySelector('[data-reset]').addEventListener('click', () => {
+      // Everything this design's fields write goes back to the widget's defaults.
+      const tops = new Set();
+      (d.sections || []).forEach(sec => (sec.fields || []).forEach(fd => tops.add(String(fd.key).split('.')[0])));
+      tops.forEach(k => { look[k] = o.defaults && o.defaults[k] !== undefined ? clone(o.defaults[k]) : null; });
+      changed(); renderFields();
+      status(`${d.label}: back to its defaults. Save to keep it.`);
+    });
+    top.appendChild(acts);
+
+    (d.sections || []).forEach(sec => {
+      const box = section(outer, sec.title || '', sec.hint || '');
+      (sec.fields || []).forEach(fd => optField(box, fd));
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // PICKERS
@@ -837,6 +1654,7 @@
   function refreshSelections() {
     swatchGroups.forEach(g => g.items.forEach(it => it.b.classList.toggle('on', !!g.isOn(it.name))));
     paintSwatchesSoon();
+    decorateSources();
   }
   let paintTimer = null;
   function paintSwatchesSoon() { clearTimeout(paintTimer); paintTimer = setTimeout(paintSwatches, 120); }
@@ -844,7 +1662,7 @@
   // What the mini panels share: the current shape/skin, so each picker shows
   // its own axis changing on the user's real combination.
   const cur = (k, d) => (look[k] !== undefined ? look[k] : d);
-  const pickAxis = (k) => (name) => set(k, name);
+  const pickAxis = (k) => (name) => { set(k, name); renderFields(); };
 
   // ---------------------------------------------------------------------------
   // [THEME] One-click color themes. A theme sets colors only (accent, second
@@ -969,7 +1787,9 @@
   const TABS = [];
   function tab(id, label, build) { TABS.push({ id, label, build }); }
 
+  tab('options', 'Widget', (pane) => { pane.appendChild(fieldsBox('options')); });   // [OPTIONS] hidden until a widget describes itself
   tab('presets', 'Presets', (pane) => {
+    pane.appendChild(srcBar(['shape', 'skin', 'texture', 'effect', 'iconShape'], 'Design'));
     pane.appendChild(swatchGrid(Object.keys(P.PRESETS), {
       cfg: (n) => P.PRESETS[n],
       // A preset is "selected" when the look has all of its settings.
@@ -986,17 +1806,21 @@
     }));
   });
   tab('shape', 'Shape', (pane) => {
+    pane.appendChild(srcBar(['shape'], 'Shape'));
     pane.appendChild(swatchGrid(P.SHAPES, {
       cfg: (n) => ({ shape: n, skin: cur('skin', 'solid'), texture: 'hex-grid' }),
       isOn: (n) => cur('shape', 'chamfer-right') === n, pick: pickAxis('shape') }));
     pane.appendChild(fieldsBox('shape'));     // [THEME] frame width, slant size, corner radius moved here
   });
   tab('skin', 'Skin', (pane) => {
+    pane.appendChild(srcBar(['skin'], 'Skin'));
     pane.appendChild(swatchGrid(P.SKINS, {
       cfg: (n) => ({ shape: cur('shape', 'chamfer-right'), skin: n }),
       isOn: (n) => cur('skin', 'solid') === n, pick: pickAxis('skin') }));
+    pane.appendChild(fieldsBox('skin'));      // glow strength, echo gap, wing width: only what this skin uses
   });
   tab('texture', 'Texture', (pane) => {
+    pane.appendChild(srcBar(['texture'], 'Texture'));
     const names = [{ label: 'One color' }].concat(P.MASK_TEXTURES, [{ label: 'Multi-color patterns' }], Object.keys(P.PATTERNS));
     pane.appendChild(swatchGrid(names, {
       cfg: (n) => ({ shape: 'square', texture: n, textureColor: look.textureColor || 'rgba(255,255,255,.16)', texturePalette: look.texturePalette }),
@@ -1005,12 +1829,13 @@
     pane.appendChild(fieldsBox('texture'));
   });
   // [THEME] Was "Colors". The id stays 'colors' so a remembered tab still opens.
-  tab('colors', 'Theme', (pane) => { pane.appendChild(themeRow()); pane.appendChild(fieldsBox('colors')); });
+  tab('colors', 'Theme', (pane) => { pane.appendChild(srcBar(THEME_COLOR_KEYS, 'Colors')); pane.appendChild(themeRow()); pane.appendChild(fieldsBox('colors')); });
   tab('effect', 'Effect', (pane) => {
     // [ALERTS] Effects are the ambient animation on the normal display.
     // Confetti, coins, gems and images are alert celebrations now (Alerts
     // tab). A saved look that still uses one as its effect keeps working.
     const ambient = P.AMBIENT_EFFECTS || Object.keys(P.EFFECTS);
+    pane.appendChild(srcBar(['effect', 'effectOptions'], 'Effect'));
     const list = ['none'].concat(ambient);
     if (look.effect && !list.includes(look.effect)) list.push(look.effect);
     pane.appendChild(swatchGrid(list, {
@@ -1022,6 +1847,7 @@
   });
   tab('alerts', 'Alerts', (pane) => { pane.appendChild(fieldsBox('alerts')); });
   tab('icon', 'Icon', (pane) => {
+    pane.appendChild(srcBar(['iconShape'], 'Icon shape'));
     pane.appendChild(swatchGrid(P.ICON_SHAPES, {
       cfg: (n) => ({ shape: cur('shape', 'chamfer-right'), skin: cur('skin', 'solid'), iconShape: n }),
       isOn: (n) => cur('iconShape', 'circle') === n,
@@ -1034,10 +1860,10 @@
     TABS.forEach((t, i) => {
       const b = document.createElement('button');
       b.type = 'button'; b.role = 'tab'; b.textContent = t.label; b.dataset.tab = t.id;
-      b.setAttribute('aria-selected', i === 0);
+      b.setAttribute('aria-selected', t.id === 'presets');
       tabs.appendChild(b);
       const pane = document.createElement('div');
-      pane.className = 'pane'; pane.dataset.pane = t.id; pane.hidden = i !== 0;
+      pane.className = 'pane'; pane.dataset.pane = t.id; pane.hidden = t.id !== 'presets';
       panes.appendChild(pane);
       t.build(pane);
       b.addEventListener('click', () => {
@@ -1046,8 +1872,81 @@
         try { localStorage.setItem('osw-picker-tab', t.id); } catch (e) { /* fine */ }
       });
     });
-    try { const last = localStorage.getItem('osw-picker-tab'); if (last) tabs.querySelector(`[data-tab="${last}"]`)?.click(); } catch (e) { /* fine */ }
+    try { const last = localStorage.getItem('osw-picker-tab'); if (last && last !== 'options') tabs.querySelector(`[data-tab="${last}"]`)?.click(); } catch (e) { /* fine */ }
+    syncOptionsTab();
   }
+
+  // ---------------------------------------------------------------------------
+  // [LINKED] WHERE A VALUE COMES FROM
+  // Each control is tagged with the setting(s) it writes (data-keys). After
+  // every render one pass adds the badge:
+  //   widget tab:  "theme"  or  "changed here  ↺ theme  use for all"
+  //   All widgets: which widgets keep their own value for it (click = open)
+  // The swatch tabs get the same thing as a bar on top (srcBar).
+  // ---------------------------------------------------------------------------
+  function srcHTML(keys) {
+    keys = keys.filter(isLib);
+    if (!keys.length) return '';
+    const k = escapeHtml(keys.join(','));
+    if (scope === THEME_ID) {
+      const who = Object.keys(model.w).filter(id => model.w[id].linked && keys.some(x => x in model.w[id].over));
+      return who.map(id => `<button type="button" class="b here" data-src-goto="${escapeHtml(id)}" title="Open ${escapeHtml(nameOf(id))}">${escapeHtml(nameOf(id))} keeps its own</button>`).join('');
+    }
+    const w = model.w[scope];
+    if (!w || !w.linked) return '';
+    if (!keys.some(x => x in w.over)) return '<span class="b" title="Follows the All widgets theme">theme</span>';
+    return `<span class="b here">changed here</span>` +
+      `<button type="button" data-src-act="reset" data-keys="${k}" title="Go back to the theme's value">↺ theme</button>` +
+      `<button type="button" data-src-act="push" data-keys="${k}" title="Make this the theme's value, for every widget that follows the theme">use for all</button>`;
+  }
+  function decorateSources() {
+    $('panes').querySelectorAll('.f[data-keys]').forEach(f => {
+      const keys = f.dataset.keys.split(',');
+      const head = f.querySelector(':scope > span');
+      if (!head) return;
+      head.querySelectorAll(':scope > .src').forEach(x => x.remove());
+      // On a linked widget, "Default" would mean "library default here".
+      // ↺ theme is the useful reset there, so the Default button steps aside.
+      if (scope !== THEME_ID && model.w[scope] && model.w[scope].linked && keys.every(isLib))
+        head.querySelectorAll(':scope > .reset').forEach(b => { if (b.textContent.trim() === 'Default') b.remove(); });
+      const html = srcHTML(keys);
+      if (html) head.insertAdjacentHTML('beforeend', `<span class="src">${html}</span>`);
+    });
+    srcBars.forEach(({ bar, keys }) => {
+      const html = srcHTML(keys);
+      bar.hidden = !html;
+      bar.querySelector('.src').innerHTML = html;
+    });
+  }
+  const srcBars = [];
+  function srcBar(keys, label) {
+    const bar = el(`<div class="srcbar" hidden><span class="lbl">${escapeHtml(label)}</span><span class="src"></span></div>`);
+    srcBars.push({ bar, keys });
+    return bar;
+  }
+  function resetKeys(keys) {
+    const w = model.w[scope]; if (!w) return;
+    keys.forEach(k => delete w.over[k]);
+  }
+  function pushKeys(keys) {
+    const w = model.w[scope]; if (!w) return;
+    keys.forEach(k => {
+      if (!(k in w.over)) return;
+      if (w.over[k] === null) delete model.theme[k]; else model.theme[k] = clone(w.over[k]);
+      delete w.over[k];
+    });
+  }
+  $('panes').addEventListener('click', (e) => {
+    const go = e.target.closest('[data-src-goto]');
+    if (go) { e.preventDefault(); selectScope(go.dataset.srcGoto); return; }
+    const act = e.target.closest('[data-src-act]');
+    if (!act) return;
+    e.preventDefault();
+    const keys = act.dataset.keys.split(',');
+    if (act.dataset.srcAct === 'reset') { resetKeys(keys); status('Following the theme again.'); }
+    else { pushKeys(keys); status(`That's the theme's value now: every widget that follows the theme uses it.`); }
+    bindLook(); modelChanged();
+  });
 
   // ---------------------------------------------------------------------------
   // FIELDS (non-swatch settings). Each box re-renders from `look`.
@@ -1059,7 +1958,7 @@
     fieldBoxes.push({ box, kind });
     return box;
   }
-  function renderFields() { fieldBoxes.forEach(({ box, kind }) => { box.innerHTML = ''; FIELD_BUILDERS[kind](box); }); }
+  function renderFields() { fieldBoxes.forEach(({ box, kind }) => { box.innerHTML = ''; FIELD_BUILDERS[kind](box); }); decorateSources(); }
 
   // Library defaults, shown when a key isn't set (so the user sees what
   // they'll get, and "Default" means "whatever the library/skin uses").
@@ -1095,7 +1994,7 @@
   function colorField(box, key, label, fallback, full) {
     const isSet = look[key] !== undefined;
     const v = hexOf(look[key], fallback);
-    const f = el(`<div class="f${full ? ' full' : ''}"><span>${label}${isSet ? '<button type="button" class="reset">Default</button>' : ''}</span>
+    const f = el(`<div class="f${full ? ' full' : ''}" data-keys="${key}"><span>${label}${isSet ? '<button type="button" class="reset">Default</button>' : ''}</span>
       <div class="pair"><input type="color" value="${v}" aria-label="${label}"><input type="text" value="${isSet ? escapeHtml(look[key]) : ''}" placeholder="Default (${fallback})" aria-label="${label} value"></div></div>`);
     const [pick, text] = f.querySelectorAll('input');
     pick.addEventListener('input', () => { look[key] = pick.value; text.value = pick.value; changed(); });
@@ -1106,15 +2005,207 @@
   }
   function rangeField(box, key, label, min, max, step, fallback, unit, full) {
     const v = look[key] !== undefined ? parseFloat(look[key]) : fallback;
-    const f = el(`<label class="f${full ? ' full' : ''}"><span>${label} <output>${look[key] !== undefined ? v + (unit || '') : 'default'}</output></span>
+    const f = el(`<label class="f${full ? ' full' : ''}" data-keys="${key}"><span>${label} <output>${look[key] !== undefined ? v + (unit || '') : 'default'}</output>${look[key] !== undefined ? '<button type="button" class="reset">Default</button>' : ''}</span>
       <input type="range" min="${min}" max="${max}" step="${step}" value="${v}"></label>`);
     const r = f.querySelector('input'), o = f.querySelector('output');
     r.addEventListener('input', () => { look[key] = Number(r.value); o.textContent = r.value + (unit || ''); changed(); });
+    r.addEventListener('change', () => renderFields());   // shows the Default button / badge once set
+    const rs = f.querySelector('.reset'); if (rs) rs.addEventListener('click', (e) => { e.preventDefault(); set(key, null); renderFields(); });
     box.appendChild(f);
   }
+  // ---------------------------------------------------------------------------
+  // [PAINT] Solid or gradient, for anything painted as a background: the
+  // panel fill, the frame, the texture color. (These are all CSS
+  // `background` values in the library, so a gradient works everywhere.)
+  // The accent itself stays one color: glows and text shadows use it, and a
+  // shadow can't be a gradient. "Accent → Accent 2" is the way to put a
+  // theme gradient on the frame or the fill.
+  //   stored as:  "#ff3355" | "rgba(…)"                  solid
+  //               "linear-gradient(135deg, rgba…, rgba…)" gradient (2–3 stops)
+  //               "linear-gradient(135deg, var(--osw-accent) …, var(--osw-accent-2) …)"  theme gradient
+  // ---------------------------------------------------------------------------
+  function splitTop(str) {              // split on commas that aren't inside ( )
+    const out = []; let depth = 0, cur = '';
+    for (const ch of str) {
+      if (ch === '(') depth++; else if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    if (cur.trim()) out.push(cur.trim());
+    return out;
+  }
+  const mixPct = (v, a) => a >= 1 ? `var(${v})` : `color-mix(in srgb, var(${v}) ${Math.round(a * 100)}%, transparent)`;
+  function parsePaint(v) {
+    if (v === undefined || v === null || v === '') return { mode: 'default' };
+    const str = String(v).trim();
+    const g = str.match(/^linear-gradient\((.*)\)$/i);
+    if (g) {
+      const parts = splitTop(g[1]);
+      let angle = 135;
+      if (/^-?[\d.]+deg$/.test(parts[0])) angle = parseFloat(parts.shift());
+      if (parts.every(p => /var\(--osw-accent(-2)?\)/.test(p))) {
+        const m = parts[0].match(/(\d+)%/);
+        return { mode: 'accent', angle, alpha: m ? Number(m[1]) / 100 : 1 };
+      }
+      if (parts.length >= 2 && parts.length <= 3 && parts.every(p => /^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(p)))
+        return { mode: 'gradient', angle, stops: parts.map(p => hexOf(p, '#000000')), alpha: alphaOf(parts[0]) };
+      return { mode: 'custom', text: str };
+    }
+    if (/^(#[0-9a-f]{3,8}|rgba?\([^)]*\))$/i.test(str)) return { mode: 'solid', color: hexOf(str, '#000000'), alpha: alphaOf(str) };
+    return { mode: 'custom', text: str };
+  }
+  function writePaint(p) {
+    const a = p.alpha === undefined ? 1 : Number(p.alpha);
+    const col = (hex) => a >= 1 ? hex : P.util.hexToRgba(hex, a);
+    if (p.mode === 'solid') return col(p.color);
+    if (p.mode === 'gradient') return `linear-gradient(${p.angle}deg, ${p.stops.map(col).join(', ')})`;
+    if (p.mode === 'accent') return `linear-gradient(${p.angle}deg, ${mixPct('--osw-accent', a)}, ${mixPct('--osw-accent-2', a)})`;
+    if (p.mode === 'custom') return p.text || null;
+    return null;
+  }
+  // fallbackHex: the color "Solid" starts from; opts.alpha: show opacity
+  function paintField(box, key, label, fallbackHex, opts = {}) {
+    const p = parsePaint(look[key]);
+    const defA = opts.alpha ? (opts.defAlpha || 0.88) : 1;
+    const MODES = [['default', 'Default'], ['solid', 'Solid'], ['gradient', 'Gradient'], ['accent', 'Accent → Accent 2'], ['custom', 'Custom CSS']];
+    const f = el(`<div class="f full" data-keys="${key}"><span>${label}${p.mode !== 'default' ? '<button type="button" class="reset">Default</button>' : ''}</span>
+      <div class="paint-row"><select aria-label="${label} kind">${MODES.map(([v, l]) => `<option value="${v}"${v === p.mode ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="pp"></span></div>
+      <div class="paint-prev" style="background:${p.mode === 'default' ? 'repeating-conic-gradient(#333 0 25%, #222 0 50%) 0 0/10px 10px' : escapeHtml(writePaint(p))}"></div></div>`);
+    const row = f.querySelector('.pp'), prev = f.querySelector('.paint-prev');
+    const commit = (np, rerender) => {
+      const v = writePaint(np);
+      if (v === null) delete look[key]; else look[key] = v;
+      prev.style.background = v || '';
+      changed();
+      if (rerender) renderFields();
+    };
+    f.querySelector('select').addEventListener('change', (e) => {
+      const mode = e.target.value;
+      const start = p.mode === 'solid' ? p.color : p.mode === 'gradient' ? p.stops[0] : fallbackHex;
+      const alpha = p.alpha !== undefined ? p.alpha : defA;
+      if (mode === 'default') { set(key, null); renderFields(); return; }
+      if (mode === 'solid') commit({ mode, color: start, alpha }, true);
+      if (mode === 'gradient') commit({ mode, angle: p.angle || 135, alpha, stops: [start, hexOf(`oklch(from ${start} calc(l - .18) c h)`, '#000000')] }, true);
+      if (mode === 'accent') commit({ mode, angle: p.angle || 135, alpha }, true);
+      if (mode === 'custom') commit({ mode, text: look[key] || fallbackHex }, true);
+    });
+    const alphaInput = (np) => {
+      if (!opts.alpha) return;
+      const r = el(`<label class="knob" title="Opacity"><input type="range" min="0" max="1" step="0.05" value="${np.alpha}" aria-label="${label} opacity"><output>${Math.round(np.alpha * 100)}%</output></label>`);
+      r.querySelector('input').addEventListener('input', (e) => { np.alpha = Number(e.target.value); r.querySelector('output').textContent = Math.round(np.alpha * 100) + '%'; commit(np); });
+      row.appendChild(r);
+    };
+    const angleInput = (np) => {
+      const r = el(`<label class="knob" title="Direction"><input type="range" min="0" max="360" step="15" value="${np.angle}" aria-label="${label} direction"><output>${np.angle}°</output></label>`);
+      r.querySelector('input').addEventListener('input', (e) => { np.angle = Number(e.target.value); r.querySelector('output').textContent = np.angle + '°'; commit(np); });
+      row.appendChild(r);
+    };
+    if (p.mode === 'solid') {
+      const c = el(`<input type="color" value="${p.color}" aria-label="${label} color">`);
+      c.addEventListener('input', () => { p.color = c.value; commit(p); });
+      row.appendChild(c); alphaInput(p);
+    } else if (p.mode === 'gradient') {
+      p.stops.forEach((hex, i) => {
+        const c = el(`<input type="color" value="${hex}" aria-label="${label} color ${i + 1}" title="Color ${i + 1}">`);
+        c.addEventListener('input', () => { p.stops[i] = c.value; commit(p); });
+        row.appendChild(c);
+      });
+      const b = el(`<button type="button" title="${p.stops.length < 3 ? 'Add a middle color' : 'Remove the middle color'}">${p.stops.length < 3 ? '+ color' : '− color'}</button>`);
+      b.addEventListener('click', () => {
+        if (p.stops.length < 3) p.stops.splice(1, 0, hexOf(`color-mix(in srgb, ${p.stops[0]}, ${p.stops[1]})`, p.stops[0])); else p.stops.splice(1, 1);
+        commit(p, true);
+      });
+      row.appendChild(b); angleInput(p); alphaInput(p);
+    } else if (p.mode === 'accent') {
+      angleInput(p); alphaInput(p);
+    } else if (p.mode === 'custom') {
+      const t = el(`<input type="text" value="${escapeHtml(p.text)}" aria-label="${label} CSS" placeholder="any CSS background">`);
+      t.addEventListener('change', () => { p.text = t.value.trim(); commit(p, true); });
+      row.appendChild(t);
+    } else {
+      row.appendChild(el(`<small class="hint">${escapeHtml(opts.defaultHint || 'The skin decides.')}</small>`));
+    }
+    const rs = f.querySelector('.reset'); if (rs) rs.addEventListener('click', () => { set(key, null); renderFields(); });
+    box.appendChild(f);
+  }
+
+  // ---------------------------------------------------------------------------
+  // [SHADOW] Text shadow builder. Kinds instead of raw CSS, each with size
+  // (how far it spreads) and strength (how dark / bright). Old saved looks
+  // used four fixed presets; those are read back into the matching kind.
+  // ---------------------------------------------------------------------------
+  function parseShadow(v) {
+    if (v === undefined || v === null || v === '' ) return { mode: 'default' };
+    const s = String(v).trim();
+    if (s === 'none') return { mode: 'none' };
+    let m;
+    if ((m = s.match(/^0 0 ([\d.]+)px color-mix\(in srgb, var\(--osw-accent\) (\d+)%, transparent\)(, .*)?$/)))
+      return { mode: 'accent', size: +m[1], strength: +m[2] / 100 };
+    if ((m = s.match(/^0 0 ([\d.]+)px var\(--osw-accent\)(, .*)?$/))) return { mode: 'accent', size: +m[1], strength: 1 };
+    if ((m = s.match(/^0 0 ([\d.]+)px (rgba?\([^)]*\)|#[0-9a-f]{3,8}), 0 0 [\d.]+px (rgba?\([^)]*\)|#[0-9a-f]{3,8})$/i)))
+      return { mode: 'glow', size: +m[1], strength: alphaOf(m[2]), color: hexOf(m[2], '#000000') };
+    if ((m = s.match(/^(-?[\d.]+)(?:px)? (-?[\d.]+)px ([\d.]+)px (rgba?\([^)]*\)|#[0-9a-f]{3,8})$/i)))
+      return { mode: 'drop', x: +m[1], y: +m[2], size: +m[3], strength: alphaOf(m[4]), color: hexOf(m[4], '#000000') };
+    return { mode: 'custom', text: s };
+  }
+  function writeShadow(p) {
+    const rgba = (a) => P.util.hexToRgba(p.color || '#000000', Math.min(1, a));
+    if (p.mode === 'none') return 'none';
+    if (p.mode === 'drop') return `${p.x}px ${p.y}px ${p.size}px ${rgba(p.strength)}`;
+    if (p.mode === 'glow') return `0 0 ${p.size}px ${rgba(p.strength)}, 0 0 ${p.size * 2}px ${rgba(p.strength * 0.66)}`;
+    if (p.mode === 'accent') return `0 0 ${p.size}px color-mix(in srgb, var(--osw-accent) ${Math.round(p.strength * 100)}%, transparent), ` +
+      `0 0 ${p.size * 2}px color-mix(in srgb, var(--osw-accent) ${Math.round(p.strength * 66)}%, transparent)`;
+    if (p.mode === 'custom') return p.text || null;
+    return null;
+  }
+  function shadowField(box) {
+    const p = parseShadow(look.textShadow);
+    const KINDS = [['default', 'Default'], ['none', 'None'], ['drop', 'Drop shadow'], ['glow', 'Dark glow'], ['accent', 'Accent glow'], ['custom', 'Custom CSS']];
+    const f = el(`<div class="f full" data-keys="textShadow"><span>Text shadow${p.mode !== 'default' ? '<button type="button" class="reset">Default</button>' : ''}</span>
+      <div class="paint-row"><select aria-label="Text shadow kind">${KINDS.map(([v, l]) => `<option value="${v}"${v === p.mode ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="pp"></span></div>
+      <div class="shadow-prev" style="text-shadow:${p.mode === 'default' ? 'none' : escapeHtml(writeShadow(p) || 'none')}">Aa NightOwl_TV</div></div>`);
+    const row = f.querySelector('.pp'), prev = f.querySelector('.shadow-prev');
+    const commit = (rerender) => {
+      const v = writeShadow(p);
+      if (v === null) delete look.textShadow; else look.textShadow = v;
+      prev.style.textShadow = v || 'none';
+      changed();
+      if (rerender) renderFields();
+    };
+    f.querySelector('select').addEventListener('change', (e) => {
+      const mode = e.target.value;
+      if (mode === 'default') { set('textShadow', null); renderFields(); return; }
+      const seed = { none: {}, drop: { x: 0, y: 2, size: 4, strength: 0.8, color: '#000000' }, glow: { size: 6, strength: 0.9, color: '#000000' },
+        accent: { size: 8, strength: 1 }, custom: { text: look.textShadow && look.textShadow !== 'none' ? look.textShadow : '0 2px 4px rgba(0,0,0,.8)' } }[mode];
+      Object.keys(p).forEach(k => delete p[k]);
+      Object.assign(p, { mode }, seed);
+      commit(true);
+    });
+    const slider = (k, label, min, max, step, unit, fmt) => {
+      const r = el(`<label class="knob" title="${label}">${label}<input type="range" min="${min}" max="${max}" step="${step}" value="${p[k]}" aria-label="Shadow ${label}"><output>${fmt ? fmt(p[k]) : p[k] + unit}</output></label>`);
+      r.querySelector('input').addEventListener('input', (e) => { p[k] = Number(e.target.value); r.querySelector('output').textContent = fmt ? fmt(p[k]) : p[k] + unit; commit(); });
+      row.appendChild(r);
+    };
+    const pct = (v) => Math.round(v * 100) + '%';
+    if (p.mode === 'drop' || p.mode === 'glow') {
+      const c = el(`<input type="color" value="${p.color}" aria-label="Shadow color">`);
+      c.addEventListener('input', () => { p.color = c.value; commit(); });
+      row.appendChild(c);
+    }
+    if (p.mode === 'drop') { slider('y', 'drop', -8, 12, 1, 'px'); slider('x', 'sideways', -8, 8, 1, 'px'); }
+    if (p.mode === 'drop' || p.mode === 'glow' || p.mode === 'accent') { slider('size', 'size', 0, 30, 1, 'px'); slider('strength', 'strength', 0.1, 1, 0.05, '', pct); }
+    if (p.mode === 'custom') {
+      const t = el(`<input type="text" value="${escapeHtml(p.text)}" aria-label="Text shadow CSS">`);
+      t.addEventListener('change', () => { p.text = t.value.trim(); commit(true); });
+      row.appendChild(t);
+    }
+    if (p.mode === 'default') row.appendChild(el('<small class="hint">The skin decides.</small>'));
+    const rs = f.querySelector('.reset'); if (rs) rs.addEventListener('click', () => { set('textShadow', null); renderFields(); });
+    box.appendChild(f);
+  }
+
   function selectField(box, key, label, options, fallback, full) {
     const v = look[key] !== undefined ? String(look[key]) : String(fallback);
-    const f = el(`<label class="f${full ? ' full' : ''}"><span>${label}</span><select>${options.map(o => {
+    const f = el(`<label class="f${full ? ' full' : ''}" data-keys="${key}"><span>${label}</span><select>${options.map(o => {
       const val = typeof o === 'object' ? o.v : o, lab = typeof o === 'object' ? o.l : o;
       return `<option value="${val}"${String(val) === v ? ' selected' : ''}>${lab}</option>`; }).join('')}</select></label>`);
     const s = f.querySelector('select');
@@ -1185,7 +2276,7 @@
     html += `<option value="other">Other… (type a name)</option>`;
 
     const canList = typeof window.queryLocalFonts === 'function' && installedFonts === null;
-    const ff = el(`<div class="f full"><span>Font${cur ? '<button type="button" class="reset">Default</button>' : ''}</span>
+    const ff = el(`<div class="f full" data-keys="font,fontIsGoogle"><span>Font${cur ? '<button type="button" class="reset">Default</button>' : ''}</span>
       <div class="pair"><select aria-label="Font family" style="flex:1;min-width:0">${html}</select>
       ${canList ? '<button type="button" data-list style="white-space:nowrap">Show my installed fonts</button>' : ''}</div>
       <div class="pair" data-other hidden style="margin-top:6px">
@@ -1228,7 +2319,7 @@
     const originals = P.PATTERNS[t];
     const custom = Array.isArray(look.textureColors) && look.textureColors.length;
     const mode = custom ? 'custom' : (look.texturePalette || 'original');
-    const f = el(`<label class="f"><span>Pattern colors</span><select>
+    const f = el(`<label class="f" data-keys="texturePalette,textureColors"><span>Pattern colors</span><select>
       ${[['original', 'Original'], ['accent', 'From accent'], ['mono', 'Dark mono'], ['custom', 'Custom…']]
         .map(([v, l]) => `<option value="${v}"${v === mode ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`);
     const s = f.querySelector('select');
@@ -1264,7 +2355,7 @@
   function textSizeField(box) {
     const set_ = look.fontScale !== undefined;
     const v = set_ ? Number(look.fontScale) : 1;
-    const f = el(`<label class="f"><span>Text size ${set_ ? '<button type="button" class="reset">Default</button>' : ''}<output>${Math.round(v * 100)}%</output></span>
+    const f = el(`<label class="f" data-keys="fontScale"><span>Text size ${set_ ? '<button type="button" class="reset">Default</button>' : ''}<output>${Math.round(v * 100)}%</output></span>
       <input type="range" min="0.5" max="2" step="0.05" value="${v}" aria-label="Text size"></label>`);
     const r = f.querySelector('input'), o = f.querySelector('output');
     r.addEventListener('input', () => { look.fontScale = Number(r.value); o.textContent = Math.round(r.value * 100) + '%'; changed(); });
@@ -1281,9 +2372,12 @@
   // ---------------------------------------------------------------------------
   let alertSel = 'default';
   const PF_LABEL = { twitch: 'Twitch', youtube: 'YouTube', kick: 'Kick' };
-  const alertEntry = (key) => (look.alerts && look.alerts[key]) || null;
+  // The table being edited: the saved one, or the widget's own defaults.
+  // The first edit copies the defaults into the look, so Save keeps them.
+  const curAlerts = () => look.alerts || alertBase;
+  const alertEntry = (key) => (curAlerts() && curAlerts()[key]) || null;
   function setAlertField(key, field, value) {
-    const all = look.alerts ? clone(look.alerts) : {};
+    const all = curAlerts() ? clone(curAlerts()) : {};
     const e = all[key] || {};
     if (value === null || value === undefined || value === '') delete e[field]; else e[field] = value;
     if (Object.keys(e).length) all[key] = e; else delete all[key];
@@ -1299,7 +2393,7 @@
   // What this entry would get from the levels above it (its own entry removed).
   function inheritedFor(key) {
     const [kind, pf] = key === 'default' ? ['', ''] : key.split('.');
-    const others = look.alerts ? clone(look.alerts) : {};
+    const others = curAlerts() ? clone(curAlerts()) : {};
     delete others[key];
     return P.resolveAlert(others, kind, pf);
   }
@@ -1312,6 +2406,20 @@
 
   function buildAlerts(outer) {
     if (!P.resolveAlert) { outer.appendChild(el('<p class="hint">This picker needs panel library 1.8 or newer for alert styles.</p>')); return; }
+    // [LINKED] Alerts aren't part of the theme: each widget has different
+    // kinds (the Info Panel's follows and cheers, the Achievements types).
+    if (scope === THEME_ID) {
+      const box = section(outer, 'Alerts are set per widget', 'each widget has its own kinds');
+      box.appendChild(el('<p class="hint full" style="margin:0">Each widget has its own alerts: the Info Panel’s follows, subs and cheers, or the four Achievements types. Open a widget to give each one its color, headline and celebration (confetti, coins, gems…).</p>'));
+      const row = el('<div class="row full"></div>');
+      Object.keys(widgets).forEach(id => {
+        const b = el(`<button type="button">${escapeHtml(nameOf(id))} alerts</button>`);
+        b.addEventListener('click', async () => { await selectScope(id); $('tabs').querySelector('[data-tab="alerts"]')?.click(); });
+        row.appendChild(b);
+      });
+      box.appendChild(row);
+      return;
+    }
     if (alertKinds && !alertKinds.length) { outer.appendChild(el('<p class="hint">This widget doesn’t have alerts.</p>')); return; }
     const kinds = alertKinds || [];
     if (!kinds.length) outer.appendChild(el(`<p class="hint">${current ? 'Asking the widget which alerts it has…' : 'Open a widget to set its alerts.'} You can still set the style for all alerts.</p>`));
@@ -1349,15 +2457,17 @@
       : '<span class="from">inherited</span>';
     const wireReset = (f) => f.querySelectorAll('[data-reset]').forEach(r => r.addEventListener('click', (e) => { e.preventDefault(); setAlertField(key, r.dataset.reset, null); renderFields(); }));
 
-    // Color
+    // Color. Kinds without platforms (the Achievements types) have no brand
+    // color: there "platform" falls back to the accent, so it's labeled that way.
+    const anyPf = kinds.some(k => (k.platforms || []).length);
     const colorMode = eff.color === 'platform' || eff.color === 'theme' ? eff.color : 'custom';
     const fc = el(`<div class="f"><span>Alert color ${fromTag('color')}</span><div class="pair">
       <select aria-label="Alert color" style="flex:1;min-width:0">
-        <option value="platform"${colorMode === 'platform' ? ' selected' : ''}>Platform color</option>
+        <option value="platform"${colorMode === 'platform' ? ' selected' : ''}>${anyPf ? 'Platform color' : 'Accent color'}</option>
         <option value="theme"${colorMode === 'theme' ? ' selected' : ''}>Theme alert color</option>
         <option value="custom"${colorMode === 'custom' ? ' selected' : ''}>Custom…</option></select>
       ${colorMode === 'custom' ? `<input type="color" value="${hexOf(eff.color, '#ffb300')}" aria-label="Custom alert color">` : ''}</div>
-      <p class="hint">${colorMode === 'platform' ? 'Twitch purple, YouTube red, Kick green.' : colorMode === 'theme' ? 'The Alert color on the Theme tab.' : 'The same color on every platform.'}</p></div>`);
+      <p class="hint">${colorMode === 'platform' ? (anyPf ? 'Twitch purple, YouTube red, Kick green.' : 'The Accent color on the Theme tab.') : colorMode === 'theme' ? 'The Alert color on the Theme tab.' : anyPf ? 'The same color on every platform.' : 'This color, whatever the theme.'}</p></div>`);
     fc.querySelector('select').addEventListener('change', (e) => {
       const v = e.target.value;
       setAlertField(key, 'color', v === 'custom' ? hexOf(own.color && own.color.startsWith('#') ? own.color : '', '#ffb300') : v);
@@ -1430,7 +2540,7 @@
     });
     const clr = act.querySelector('[data-clear]');
     if (clr) clr.addEventListener('click', () => {
-      const all = clone(look.alerts || {}); delete all[key];
+      const all = clone(curAlerts() || {}); delete all[key];
       if (Object.keys(all).length) look.alerts = all; else delete look.alerts;
       changed(); renderFields();
     });
@@ -1445,6 +2555,29 @@
     return sec.querySelector('.fields');
   }
 
+  // Which size settings each shape uses (the CSS reads these tokens).
+  const SHAPE_FIELDS = [
+    { k: 'chamfer', label: 'Slant size', min: 0, max: 80, def: 26,
+      shapes: ['chamfer-right', 'chamfer-left', 'hexagon', 'parallelogram', 'octagon', 'trapezoid', 'trapezoid-inverted', 'dart'],
+      hint: 'Slant size sets the angle: a bigger slant leans further over the panel’s height, so it looks shallower.' },
+    { k: 'radius', label: 'Corner radius', min: 0, max: 40, def: 14, shapes: ['rounded-rect', 'tab-top', 'tab-bottom'] },
+    { k: 'notch', label: 'Notch depth', min: 0, max: 50, def: 16, shapes: ['breadcrumb', 'ribbon'] },
+    { k: 'step', label: 'Stair size', min: 2, max: 24, def: 10, shapes: ['pixelated'] },
+    { k: 'scoop', label: 'Scoop inset', min: 0, max: 50, def: 16, shapes: ['scooped'], hint: 'Scoop inset is how far each curved corner bites in.' },
+    { k: 'cut', label: 'Corner cut', min: 0, max: 40, def: 10, shapes: ['cut-corners'] },
+    { k: 'tabHeight', label: 'Tab height', min: 6, max: 40, def: 18, shapes: ['top-tab'] },
+    { k: 'tabWidth', label: 'Tab width', min: 40, max: 400, def: 160, step: 5, shapes: ['top-tab'], hint: 'Tab width default is 40% of the panel.' }
+  ];
+  // Skins that glow (their CSS multiplies by --osw-glow, library 1.9).
+  const GLOW_SKINS = ['neon', 'neon-lines', 'rgb', 'hud', 'slash', 'lightbar', 'shards', 'wings', 'gate', 'chevron'];
+  const SKIN_FIELDS = [
+    { k: 'glow', label: 'Glow strength', min: 0, max: 3, step: 0.1, def: 1, unit: '×', skins: GLOW_SKINS, full: true,
+      hint: 'Glow strength: 1× is as designed, 0 turns the glow off, 2× spreads it twice as far.' },
+    { k: 'echoGap', label: 'Echo gap', min: 0, max: 20, def: 6, skins: ['echo'] },
+    { k: 'echoWidth', label: 'Echo outline', min: 1, max: 8, def: 2, skins: ['echo'] },
+    { k: 'wingWidth', label: 'Wing width', min: 20, max: 120, def: 56, skins: ['wings'] }
+  ];
+
   const FIELD_BUILDERS = {
     colors(outer) {
       markThemes();                       // a field edit can make the look stop (or start) matching a theme
@@ -1455,18 +2588,10 @@
       colorField(box, 'alert', 'Alert color', DEF.alert);
       colorField(box, 'text', 'Text', DEF.text);
       colorField(box, 'textDim', 'Second line', DEF.textDim);
-      // Fill: a color + opacity (written as rgba), or the skin's default.
-      const fillSet = look.fill !== undefined;
-      const f = el(`<div class="f full"><span>Panel fill${fillSet ? '<button type="button" class="reset">Default</button>' : ''}</span>
-        <div class="pair"><input type="color" value="${hexOf(look.fill, '#0a0a0a')}" aria-label="Fill color">
-        <input type="range" min="0" max="1" step="0.05" value="${fillSet ? alphaOf(look.fill) : 0.88}" aria-label="Fill opacity">
-        <output>${fillSet ? Math.round(alphaOf(look.fill) * 100) + '%' : 'default'}</output></div></div>`);
-      const [fc, fa] = f.querySelectorAll('input'); const fo = f.querySelector('output');
-      const upd = () => { look.fill = P.util.hexToRgba(fc.value, fa.value); fo.textContent = Math.round(fa.value * 100) + '%'; changed(); };
-      fc.addEventListener('input', upd); fa.addEventListener('input', upd);
-      const fr = f.querySelector('.reset'); if (fr) fr.addEventListener('click', () => { set('fill', null); renderFields(); });
-      box.appendChild(f);
-      colorField(box, 'frameColor', 'Frame', hexOf(look.accent || DEF.accent, DEF.accent));
+      box.appendChild(el('<p class="hint full" style="margin:-4px 0 0">Accent colors glows, shadows and highlights, so it stays one color. For a gradient, set the fill or frame to <b>Accent → Accent 2</b>.</p>'));
+      // [PAINT] Fill and frame: default, solid, gradient, theme gradient or CSS.
+      paintField(box, 'fill', 'Panel fill', '#0a0a0a', { alpha: true, defAlpha: 0.88, defaultHint: 'The skin’s own fill.' });
+      paintField(box, 'frameColor', 'Frame', hexOf(look.accent || DEF.accent, DEF.accent), { defaultHint: 'The skin’s frame (usually the accent).' });
 
       box = section(outer, 'Font & text');
       fontField(box);
@@ -1477,17 +2602,32 @@
       selectField(box, 'weight', 'Weight', [400, 500, 600, 700, 800, 900], 700);
       rangeField(box, 'strokeWidth', 'Text outline', 0, 4, 0.5, 0, 'px');
       colorField(box, 'strokeColor', 'Outline color', '#000000');
-      selectField(box, 'textShadow', 'Text shadow', [{ v: 'none', l: 'None' }, { v: '0 2px 4px rgba(0,0,0,.8)', l: 'Soft drop' },
-        { v: '0 0 6px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.6)', l: 'Dark glow' }, { v: '0 0 8px var(--osw-accent)', l: 'Accent glow' }], 'none', true);
+      shadowField(box);                   // [SHADOW] kind + size + strength
     },
     // [ALERTS] The Alerts tab: pick an entry, edit its style.
     alerts(outer) { buildAlerts(outer); },
+    options(outer) { buildOptions(outer); },
     // [THEME] On the Shape tab now: these change the outline, not color or text.
+    // [SHAPEFIELDS] Only the settings the chosen shape actually uses.
     shape(outer) {
-      const box = section(outer, 'Shape details');
-      rangeField(box, 'frameWidth', 'Frame width', 0, 8, 1, 3, 'px');
-      rangeField(box, 'chamfer', 'Slant size', 0, 60, 1, 26, 'px');
-      rangeField(box, 'radius', 'Corner radius', 0, 40, 1, 14, 'px', true);
+      const shape = cur('shape', 'chamfer-right');
+      const own = SHAPE_FIELDS.filter(d => d.shapes.includes(shape));
+      let box = section(outer, 'Shape details', own.length ? shape.replace(/-/g, ' ') : 'this shape has no size settings');
+      own.forEach(d => rangeField(box, d.k, d.label, d.min, d.max, d.step || 1, d.def, 'px', d.full));
+      if (own.some(d => d.hint)) box.appendChild(el(`<p class="hint full" style="margin:0">${own.filter(d => d.hint).map(d => d.hint).join(' ')}</p>`));
+      box = section(outer, 'Frame & spacing');
+      rangeField(box, 'frameWidth', 'Frame width', 0, 10, 1, 3, 'px');
+      rangeField(box, 'padX', 'Inner space, sides', 4, 60, 1, 22, 'px');
+      rangeField(box, 'padY', 'Inner space, top and bottom', 2, 40, 1, 12, 'px', true);
+    },
+    // [SKINFIELDS] Glow strength for the glowing skins, plus each skin's own sizes.
+    skin(outer) {
+      const skin = cur('skin', 'solid');
+      const own = SKIN_FIELDS.filter(d => d.skins.includes(skin));
+      if (!own.length) { outer.appendChild(el('<p class="hint">This skin has no extra settings. Its colors are on the Theme tab.</p>')); return; }
+      const box = section(outer, 'Skin details', skin.replace(/-/g, ' '));
+      own.forEach(d => rangeField(box, d.k, d.label, d.min, d.max, d.step || 1, d.def, d.unit === undefined ? 'px' : d.unit, d.full));
+      if (own.some(d => d.hint)) box.appendChild(el(`<p class="hint full" style="margin:0">${own.filter(d => d.hint).map(d => d.hint).join(' ')}</p>`));
     },
     texture(box) {
       const t = look.texture;
@@ -1496,7 +2636,7 @@
         patternColorFields(box, t);                   // [TEXCOLORS] adds "Custom…" with a color per slot
         rangeField(box, 'textureOpacity', 'Strength', 0.05, 1, 0.05, 0.4, '');
       } else {
-        colorField(box, 'textureColor', 'Texture color', '#ffffff');
+        paintField(box, 'textureColor', 'Texture color', '#ffffff', { defaultHint: 'White.' });
         rangeField(box, 'textureOpacity', 'Strength', 0.05, 1, 0.05, 1, '');
       }
       rangeField(box, 'textureScale', 'Size', 0.5, 3, 0.1, 1, '×', true);
@@ -1598,23 +2738,32 @@
     document.querySelectorAll('[data-bg]').forEach(x => x.setAttribute('aria-pressed', x === b));
     $('stage').className = 'stage bg-' + b.dataset.bg;
   }));
-  $('all-on').addEventListener('change', () => {
-    $('all-hint').textContent = $('all-on').checked
-      ? ($('all-level').value === 'look'
-        ? 'Saving will give every widget this exact look.'
-        : 'Saving will copy these colors and fonts into every other widget’s saved look. Their shapes and skins stay.')
-      : 'Each widget keeps its own saved look; this only copies to them when you save.';
+  // [GUIDE] The overview: shown the first time, then from "? How it works".
+  const GUIDE_KEY = 'osw-picker-guide';
+  const guideSeen = () => { try { return localStorage.getItem(GUIDE_KEY) === 'seen'; } catch (e) { return false; } };
+  function openGuide() {
+    const d = $('guide');
+    $('guide-again').checked = !guideSeen();
+    if (typeof d.showModal === 'function') { if (!d.open) d.showModal(); } else d.setAttribute('open', '');
+  }
+  $('help').addEventListener('click', openGuide);
+  $('guide-ok').addEventListener('click', () => {
+    try { localStorage.setItem(GUIDE_KEY, $('guide-again').checked ? 'show' : 'seen'); } catch (e) { /* private mode: shows again next time */ }
+    const d = $('guide'); if (typeof d.close === 'function') d.close(); else d.removeAttribute('open');
   });
-  $('all-level').addEventListener('change', () => $('all-on').dispatchEvent(new Event('change')));
   // Leaving with unsaved changes: the browser's own "leave page?" prompt.
   window.addEventListener('beforeunload', (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
 
   // ---------------------------------------------------------------------------
   // START
   // ---------------------------------------------------------------------------
+  // For DevTools: OSWPicker.state() shows the theme, each widget's changes,
+  // and what Save would write.
+  window.OSWPicker = { state: () => ({ scope, model: clone(model), baseModel: clone(baseModel), pending: pendingWrites() }) };
   buildTabs();
-  fillWidgetSelect();
+  renderScopes();
   renderAll();
+  if (!guideSeen()) openGuide();
   if (CFG) {
     if (CFG.libVersion) $('libver').textContent = 'library ' + CFG.libVersion;
     connect(CFG.host || '127.0.0.1', CFG.port || 8080, CFG.password || '');

@@ -330,27 +330,7 @@ namespace OSWTools
             footer.Controls.Add(_btnCancel);
 
             // -- header: logo + title ---------------------------------------------
-            var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = OSWTheme.CPnl };
-            header.Paint += OSWTheme.PaintHeaderBg;
-            var logo = new PictureBox
-            {
-                ImageLocation = OSWTheme.LogoUrl,
-                SizeMode = PictureBoxSizeMode.Zoom,
-                Size = new Size(52, 52),
-                Location = new Point(10, 6),
-                BackColor = Color.Transparent
-            };
-            var title = new Label
-            {
-                Text = "Blow Up Emote",
-                Font = OSWTheme.FnT,
-                ForeColor = OSWTheme.CTxt,
-                BackColor = Color.Transparent,
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter
-            };
-            header.Controls.Add(title);
-            header.Controls.Add(logo);
+            var header = new OSWHeader("Blow Up Emote", 64);   // [HEADER] style picker look (Theme/OSWHeader.cs)
 
             // Docking order: the Fill control first, then the edges. Whatever is added
             // last is placed first, so the footer ends up lowest and the header on top.

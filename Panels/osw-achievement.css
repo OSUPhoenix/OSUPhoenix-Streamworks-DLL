@@ -1,0 +1,141 @@
+/* osw-achievement.css — the Achievements reveal component (v0.8).
+   Needs osw-panels.css 1.9+ first (the glitter skin lives there now).
+   Ships in the DLL's Panels folder next to osw-panels.css, so it unpacks
+   to OSWData/osw-panels/ with the library. */
+/* =====================================================================
+   Achievement reveal component
+   ===================================================================== */
+.osw-ach{
+  --ach-accent:#e01b24;            /* set per alert from the achievement type */
+  --ach-hot:color-mix(in oklab,var(--ach-accent) 30%,#fff);   /* white-hot arc centre */
+  --ach-silver:#c9ccd3;
+  --ach-w:900px;                   /* overall size: matches the 900x150 render */
+  --ach-h:150px;
+  --ach-coin:calc(var(--ach-h) * .94);
+  --ach-gap:16px;                  /* space between coin and text */
+  --ach-end:calc(var(--ach-h) * .36);  /* fallback distance from the panel's far end */
+  /* The real distances from each end: measured at play time (safe area +
+     margin) and written here by layoutText(). */
+  --ach-far-l:var(--ach-end);
+  --ach-far-r:var(--ach-end);
+  --ach-arc-turn:3.2s;             /* one arc rotation (setLook: coin.arcs.speed) */
+  position:relative;width:var(--ach-w);height:var(--ach-h);
+  font-family:'Barlow Semi Condensed',Barlow,Arial,sans-serif;
+}
+
+/* ---- The panel. A real .osw-panel (OSWPanels.apply gives it shape, skin,
+   texture, effect). It sits centred and the timeline animates its WIDTH.
+   Why width and not clip-path or scaleX? The library writes every shape in
+   % plus px tokens, so at any width the hexagon points and pill ends are
+   redrawn correctly, and textures keep their tile size. scaleX would
+   stretch them; a clip would slice the shape with a straight edge. */
+.osw-ach .osw-ach__bar{
+  position:absolute;top:0;left:50%;translate:-50% 0;
+  height:100%;width:0;max-width:none;
+  visibility:hidden;               /* ★ v0.8: hidden while idle (see below) */
+}
+/* ★ v0.8 — Idle means NOTHING on screen. At width 0 the panel's frame ring
+   still draws (the pill's two round ends meet in a thin line), and the
+   effect layers can glow past the edge. visibility hides the panel and
+   everything inside it; the library never sets visibility, so nothing
+   inside can switch itself back on. The script adds osw-ach--live to the
+   root for the length of each alert. */
+.osw-ach.osw-ach--live .osw-ach__bar{visibility:visible}
+
+/* ---- The medal (coin). Three faces stacked in the same spot; only one
+   faces the camera at a time. backface-visibility:hidden means a face
+   turned past 90deg disappears, so a flip is: old face 0 -> 90deg, then
+   new face -90 -> 0deg. perspective on the parent gives the 3D depth.
+   Its horizontal position is the `translate` property, set by the script. */
+.osw-medal{
+  position:absolute;z-index:4;left:0;
+  top:calc((var(--ach-h) - var(--ach-coin)) / 2);
+  width:var(--ach-coin);height:var(--ach-coin);
+  perspective:700px;scale:0;
+}
+.osw-medal__face{
+  position:absolute;inset:0;border-radius:50%;
+  background:#111 center/cover no-repeat;
+  backface-visibility:hidden;transform:rotateY(-90deg);
+}
+.osw-medal__face--front{transform:rotateY(0deg)}
+/* Gloss over the coin art so a flat user image still reads as metal */
+.osw-medal__face--coin::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  background:linear-gradient(140deg,rgb(255 255 255/.32),rgb(255 255 255/0) 38%,rgb(255 255 255/0) 70%,rgb(255 255 255/.12));
+}
+/* The avatar face: dark rim + the picture cropped to a circle. This is what
+   replaces the Blender holdout. */
+.osw-medal__face--avatar{background:#0b0b0d;box-shadow:inset 0 0 0 2px #000}
+.osw-medal__face--avatar img{
+  position:absolute;inset:7%;width:86%;height:86%;border-radius:50%;object-fit:cover;
+  box-shadow:0 0 0 2px color-mix(in oklab,var(--ach-accent) 55%,transparent);
+}
+
+/* ---- Glowing arcs. Why two elements? CSS applies filter BEFORE mask, so a
+   glow on the masked element would be cut off by its own mask. The parent
+   carries the glow (filter); the child carries the shape (mask).
+   The arc pattern itself (how many, how long) is a conic-gradient the
+   script writes, see arcGradient(). */
+.osw-medal__arcs{
+  position:absolute;inset:-6%;opacity:0;pointer-events:none;
+  filter:drop-shadow(0 0 5px var(--ach-accent)) drop-shadow(0 0 14px var(--ach-accent));
+}
+.osw-medal__arcs i{
+  position:absolute;inset:0;border-radius:50%;
+  /* keep only a thin ring at the outer edge */
+  mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px) calc(100% - 1px),transparent);
+  animation:ach-spin var(--ach-arc-turn) linear infinite;
+}
+@keyframes ach-spin{to{rotate:1turn}}
+
+/* ---- Text. Two blocks: "main" (label, title, user) and "side" (only
+   used by center placement: "Earned by" + user on the coin's other side).
+   Placement classes move the blocks; the script reveals each line. */
+/* Lines shrink to their own width (align-items, not stretch), so the
+   script can measure the widest one and centre the group in leftover space. */
+.osw-ach__text{
+  position:absolute;z-index:3;top:0;bottom:0;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
+}
+.osw-ach__text>*{opacity:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* left (default): coin at the left end, text to its right */
+.osw-ach__main{left:calc(var(--ach-h) + var(--ach-gap));right:var(--ach-far-r)}
+.osw-ach__side{display:none}
+/* right: mirror it */
+.osw-ach--right .osw-ach__main{left:var(--ach-far-l);right:calc(var(--ach-h) + var(--ach-gap));align-items:flex-end;text-align:right}
+/* center: label + title left of the coin, user right of it */
+.osw-ach--center .osw-ach__main{left:var(--ach-far-l);right:calc(50% + var(--ach-coin) / 2 + var(--ach-gap));align-items:flex-end;text-align:right}
+.osw-ach--center .osw-ach__main .osw-ach__user{display:none}
+/* center gives the title half the room, so let it wrap to two lines */
+.osw-ach--center .osw-ach__main .osw-ach__title{white-space:normal;text-wrap:balance;font-size:calc(var(--ach-h) * .2 * var(--ach-fs));max-height:2.15em;line-height:1.05}
+.osw-ach--center .osw-ach__side{display:flex;left:calc(50% + var(--ach-coin) / 2 + var(--ach-gap));right:var(--ach-far-r)}
+.osw-ach__text>[hidden]{display:none}
+.osw-ach__text>*{max-width:100%}
+
+/* ---- Text look (v0.4). The text reads the SAME tokens the panel library
+   uses, so the style picker's existing "Font & text" section drives it:
+     --osw-font         font family (Google fonts load through apply())
+     --osw-text         title color          --osw-text-dim   username color
+     --osw-weight       title weight         --osw-font-scale text size
+     --osw-stroke-w / --osw-stroke-color     text outline
+     --osw-text-shadow  text shadow
+   Custom properties only inherit DOWN the page, and the text is a sibling
+   of the panel, not inside it. So the script copies these tokens from the
+   panel to the component's root after every apply() (syncTextTokens).
+   Each var() has a fallback for when nothing is set yet. */
+.osw-ach{
+  --ach-fs:var(--osw-font-scale,1);
+  --ach-label-color:color-mix(in oklab,var(--ach-accent) 55%,#fff);   /* "accent" label; a set color replaces it */
+}
+.osw-ach__text{
+  font-family:var(--osw-font,'Barlow Semi Condensed',Barlow,Arial,sans-serif);
+  -webkit-text-stroke:var(--osw-stroke-w,0px) var(--osw-stroke-color,transparent);
+  paint-order:stroke fill;              /* outline drawn under the letters, so thin fonts stay readable */
+  text-shadow:var(--osw-text-shadow,none);
+}
+.osw-ach__label{font-weight:600;font-size:calc(var(--ach-h) * .115 * var(--ach-fs));letter-spacing:.2em;text-transform:uppercase;line-height:1.1;
+  color:var(--ach-label-color)}
+.osw-ach__title{font-weight:var(--osw-weight,700);font-size:calc(var(--ach-h) * .27 * var(--ach-fs));line-height:1.05;color:var(--osw-text,#f4f5f7)}
+.osw-ach__user{font-weight:500;font-size:calc(var(--ach-h) * .14 * var(--ach-fs));line-height:1.15;color:var(--osw-text-dim,var(--ach-silver))}
+.osw-ach__side .osw-ach__user{font-weight:var(--osw-weight,700);font-size:calc(var(--ach-h) * .2 * var(--ach-fs));color:var(--osw-text,#f4f5f7)}

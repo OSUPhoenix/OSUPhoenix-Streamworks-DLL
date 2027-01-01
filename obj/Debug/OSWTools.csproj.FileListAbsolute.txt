@@ -1,0 +1,30 @@
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\Newtonsoft.Json.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\Streamer.bot.Common.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\Streamer.bot.Plugin.Interface.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\OSWTools.csproj.AssemblyReference.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\OSWTools.csproj.CoreCompileInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\OSWTools.csproj.Up2Date
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\bin\Debug\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\bin\Debug\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\bin\Debug\Newtonsoft.Json.dll
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\bin\Debug\Streamer.bot.Common.dll
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\bin\Debug\Streamer.bot.Plugin.Interface.dll
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.AssemblyReference.cache
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.CoreCompileInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.Up2Date
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.pdb
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\bin\Debug\OSWTools.dll
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\bin\Debug\OSWTools.pdb
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\bin\Debug\Newtonsoft.Json.dll
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\bin\Debug\Streamer.bot.Common.dll
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\bin\Debug\Streamer.bot.Plugin.Interface.dll
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.AssemblyReference.cache
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.CoreCompileInputs.cache
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.csproj.Up2Date
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.dll
+E:\Github Development and Staging (non deployable)\OSUPhoenix Streamworks DLL\obj\Debug\OSWTools.pdb

@@ -1,0 +1,15 @@
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.csproj.AssemblyReference.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\Theme\OSWDark.baml
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools_MarkupCompile.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.g.resources
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.GeneratedMSBuildEditorConfig.editorconfig
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.AssemblyInfoInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.AssemblyInfo.cs
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.csproj.CoreCompileInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net6.0-windows\OSWTools.deps.json
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net6.0-windows\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Debug\net6.0-windows\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\refint\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\obj\Debug\net6.0-windows\ref\OSWTools.dll

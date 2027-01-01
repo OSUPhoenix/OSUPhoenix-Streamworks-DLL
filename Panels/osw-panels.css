@@ -1,6 +1,7 @@
 /* ==========================================================================
    osw-panels.css  —  OSUPhoenix Streamworks shared panel library
-   Version 1.6.2
+   Version 1.9.0
+     1.9.0  glitter skin; --osw-glow (glow strength) on every glowing skin
      1.6.2  alert color now wins over an inline accent (.is-alert !important)
      1.6.0  alert bursts: shockwave + impact (section 9)
      1.5.0  particle canvas rule (engine lives in osw-panels.js)
@@ -56,7 +57,7 @@
 
 /* Marker the sync action and the CDN fallback check for. If this variable
    exists, the file loaded completely. Don't remove it. */
-:root { --osw-loaded: 1; --osw-version: "1.8.0"; }
+:root { --osw-loaded: 1; --osw-version: "1.9.0"; }
 
 /* Lets the RGB skin's rainbow rotate smoothly. @property tells the browser
    the variable is an angle, so it can animate it like a real property. */
@@ -113,6 +114,11 @@
      :root can reach every panel:
        --osw-texture-opacity         strength of any texture (0-1)
        --osw-pat-1 ... --osw-pat-5   colors for pattern textures (6b)   */
+
+  /* Glow strength (v1.9): multiplies the blur of every skin glow (neon,
+     rgb, lightbar, slash, wings, shards, gate, chevron, hud). Not defaulted
+     here, like texture opacity, so a value on :root reaches every panel.
+     Read as var(--osw-glow, 1): 1 = as designed, 0.5 = tighter, 2 = wider. */
 
   /* Motion */
   --osw-in-ms: 650ms;
@@ -521,15 +527,15 @@
 /* neon — Donor Ticker "neonGlow": layered glow around the whole silhouette */
 .osw-skin--neon, .osw-skin--neon-lines {
   --osw-frame-w: 2px;
-  filter: drop-shadow(0 0 4px var(--osw-accent))
-          drop-shadow(0 0 12px color-mix(in srgb, var(--osw-accent) 70%, transparent));
+  filter: drop-shadow(0 0 calc(4px * var(--osw-glow, 1)) var(--osw-accent))
+          drop-shadow(0 0 calc(12px * var(--osw-glow, 1)) color-mix(in srgb, var(--osw-accent) 70%, transparent));
 }
 :is(.osw-skin--neon, .osw-skin--neon-lines) .osw-title {
   letter-spacing: .04em;
   text-transform: uppercase;
-  text-shadow: 0 0 4px var(--osw-accent), 0 0 10px var(--osw-accent);
+  text-shadow: 0 0 calc(4px * var(--osw-glow, 1)) var(--osw-accent), 0 0 calc(10px * var(--osw-glow, 1)) var(--osw-accent);
 }
-:is(.osw-skin--neon, .osw-skin--neon-lines) .osw-sub { text-shadow: 0 0 6px var(--osw-accent); }
+:is(.osw-skin--neon, .osw-skin--neon-lines) .osw-sub { text-shadow: 0 0 calc(6px * var(--osw-glow, 1)) var(--osw-accent); }
 
 /* glass — Donor Ticker "glassPanel": frosted, blurs what's behind it */
 .osw-skin--glass {
@@ -548,7 +554,7 @@
 .osw-skin--rgb {
   --osw-frame-w: 2px;
   --osw-frame-paint: conic-gradient(from var(--osw-spin), #ff0040, #ffea00, #00ff95, #00c3ff, #8400ff, #ff0040);
-  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--osw-accent) 45%, transparent));
+  filter: drop-shadow(0 0 calc(10px * var(--osw-glow, 1)) color-mix(in srgb, var(--osw-accent) 45%, transparent));
   animation: osw-spin var(--osw-spin-ms, 6s) linear infinite;
 }
 @keyframes osw-spin { to { --osw-spin: 360deg; } }
@@ -627,7 +633,7 @@
   content: ""; left: 30%; right: 30%; top: 0; height: 5px; z-index: 2;
   background: var(--osw-accent);
   clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 5px 100%);
-  box-shadow: 0 0 12px var(--osw-accent);
+  box-shadow: 0 0 calc(12px * var(--osw-glow, 1)) var(--osw-accent);
 }
 .osw-skin--hud > .osw-panel__fill::after {
   content: ""; inset: 0;
@@ -689,7 +695,7 @@
 .osw-skin--slash > .osw-panel__fill::after {
   content: ""; top: 16%; bottom: 16%; width: 7px;
   background: var(--osw-accent);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--osw-accent) 70%, transparent);
+  box-shadow: 0 0 calc(10px * var(--osw-glow, 1)) color-mix(in srgb, var(--osw-accent) 70%, transparent);
   transform: skewX(-22deg);
 }
 .osw-skin--slash > .osw-panel__fill::before { left: calc(var(--osw-chamfer) * .5 + 10px); }
@@ -703,12 +709,12 @@
 .osw-skin--lightbar > .osw-panel__deco::before {
   top: -1px; left: 26%; right: 26%;
   background: linear-gradient(90deg, transparent, var(--osw-accent) 25%, color-mix(in srgb, var(--osw-accent), #fff 55%) 50%, var(--osw-accent) 75%, transparent);
-  box-shadow: 0 0 12px var(--osw-accent), 0 0 3px var(--osw-accent);
+  box-shadow: 0 0 calc(12px * var(--osw-glow, 1)) var(--osw-accent), 0 0 calc(3px * var(--osw-glow, 1)) var(--osw-accent);
 }
 .osw-skin--lightbar > .osw-panel__deco::after {
   bottom: -1px; left: 6%; right: 34%;
   background: linear-gradient(90deg, transparent, var(--osw-accent-2) 20%, color-mix(in srgb, var(--osw-accent-2), #fff 45%) 70%, transparent);
-  box-shadow: 0 0 12px var(--osw-accent-2), 0 0 3px var(--osw-accent-2);
+  box-shadow: 0 0 calc(12px * var(--osw-glow, 1)) var(--osw-accent-2), 0 0 calc(3px * var(--osw-glow, 1)) var(--osw-accent-2);
 }
 
 /* shards — clusters of triangles at both ends, shaded accent -> accent 2.
@@ -719,7 +725,7 @@
   background: linear-gradient(160deg, var(--osw-accent), var(--osw-accent-2));
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 100' preserveAspectRatio='none'%3E%3Cpolygon points='2,8 24,2 14,26'/%3E%3Cpolygon points='30,4 44,12 32,18'/%3E%3Cpolygon points='32,30 50,22 42,46'/%3E%3Cpolygon points='4,40 22,52 2,64'/%3E%3Cpolygon points='18,72 36,92 8,97'/%3E%3Cpolygon points='48,76 62,68 58,92'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 100' preserveAspectRatio='none'%3E%3Cpolygon points='2,8 24,2 14,26'/%3E%3Cpolygon points='30,4 44,12 32,18'/%3E%3Cpolygon points='32,30 50,22 42,46'/%3E%3Cpolygon points='4,40 22,52 2,64'/%3E%3Cpolygon points='18,72 36,92 8,97'/%3E%3Cpolygon points='48,76 62,68 58,92'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--osw-accent) 60%, transparent));
+  filter: drop-shadow(0 0 calc(6px * var(--osw-glow, 1)) color-mix(in srgb, var(--osw-accent) 60%, transparent));
 }
 .osw-skin--shards > .osw-panel__deco::before { left: -16px; }
 .osw-skin--shards > .osw-panel__deco::after  { right: -16px; transform: scaleX(-1); }
@@ -732,7 +738,7 @@
   background: var(--osw-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 40' preserveAspectRatio='none' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M60 6H34L27 1H6'/%3E%3Cpath d='M60 20H12'/%3E%3Cpath d='M60 34H38L31 39H14'/%3E%3Cpath d='M48 13H22L16 8'/%3E%3Ccircle cx='4' cy='1.5' r='1.5' fill='%23000'/%3E%3Ccircle cx='10' cy='20' r='2' fill='%23000'/%3E%3Ccircle cx='12' cy='38.5' r='1.5' fill='%23000'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 40' preserveAspectRatio='none' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M60 6H34L27 1H6'/%3E%3Cpath d='M60 20H12'/%3E%3Cpath d='M60 34H38L31 39H14'/%3E%3Cpath d='M48 13H22L16 8'/%3E%3Ccircle cx='4' cy='1.5' r='1.5' fill='%23000'/%3E%3Ccircle cx='10' cy='20' r='2' fill='%23000'/%3E%3Ccircle cx='12' cy='38.5' r='1.5' fill='%23000'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 4px var(--osw-accent));
+  filter: drop-shadow(0 0 calc(4px * var(--osw-glow, 1)) var(--osw-accent));
 }
 .osw-skin--wings > .osw-panel__deco::before { right: 100%; }
 .osw-skin--wings > .osw-panel__deco::after  { left: 100%; transform: scaleX(-1); }
@@ -754,11 +760,11 @@
 .osw-skin--neon-lines > .osw-panel__deco::after { content: ""; height: 3px; border-radius: 3px; }
 .osw-skin--neon-lines > .osw-panel__deco::before {
   bottom: calc(100% + 8px); right: 3%; width: 22%;
-  background: var(--osw-accent-2); box-shadow: 0 0 10px var(--osw-accent-2);
+  background: var(--osw-accent-2); box-shadow: 0 0 calc(10px * var(--osw-glow, 1)) var(--osw-accent-2);
 }
 .osw-skin--neon-lines > .osw-panel__deco::after {
   top: calc(100% + 8px); left: 2%; width: 36%;
-  background: var(--osw-accent); box-shadow: 0 0 10px var(--osw-accent);
+  background: var(--osw-accent); box-shadow: 0 0 calc(10px * var(--osw-glow, 1)) var(--osw-accent);
 }
 
 /* gate — a curved roof, crossbeam and two pillars around the panel, plus
@@ -777,7 +783,7 @@
     linear-gradient(var(--osw-accent), var(--osw-accent)) 0 0 / 100% 6px no-repeat,
     linear-gradient(var(--osw-accent), color-mix(in srgb, var(--osw-accent) 55%, #000)) 0 0 / 10px 100% no-repeat,
     linear-gradient(var(--osw-accent), color-mix(in srgb, var(--osw-accent) 55%, #000)) 100% 0 / 10px 100% no-repeat;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--osw-accent) 50%, transparent));
+  filter: drop-shadow(0 0 calc(6px * var(--osw-glow, 1)) color-mix(in srgb, var(--osw-accent) 50%, transparent));
 }
 .osw-skin--gate > .osw-panel__fill::after {
   content: ""; left: 0; right: 0; bottom: 0; height: 5px; background: var(--osw-accent);
@@ -815,7 +821,7 @@
   background: var(--osw-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 40' preserveAspectRatio='none' fill='none' stroke='%23000' stroke-width='6' stroke-linejoin='miter'%3E%3Cpath d='M4 3L17 20L4 37'/%3E%3Cpath d='M19 3L32 20L19 37'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 40' preserveAspectRatio='none' fill='none' stroke='%23000' stroke-width='6' stroke-linejoin='miter'%3E%3Cpath d='M4 3L17 20L4 37'/%3E%3Cpath d='M19 3L32 20L19 37'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  filter: drop-shadow(0 0 5px var(--osw-accent));
+  filter: drop-shadow(0 0 calc(5px * var(--osw-glow, 1)) var(--osw-accent));
 }
 
 /* header — a slanted accent band across the top right, with dark hatch
@@ -831,6 +837,40 @@
   width: calc(var(--osw-chamfer) + 34px); height: 24%;
   background: repeating-linear-gradient(-60deg, rgba(0,0,0,.5) 0 3px, transparent 3px 7px);
 }
+
+/* glitter (v1.9) — sparkling frame from the Achievements reveal.
+   The frame layer is already cut to a ring for every shape (clip-path for
+   polygons, mask for rounded ones), so the skin only paints it. The base
+   color comes from --osw-frame-paint, so a frameColor (or a theme's
+   gradient frame) recolors it. The dots are their own layers (::before,
+   and ::after which twinkles), drawn over that base, so a theme can't wipe
+   them out. Dots tiled at odd sizes (9x4, 13x5, 17x6) never line up, which
+   reads as random glitter. Clip-path and mask cut an element's children
+   too, so both layers stay inside the ring. */
+.osw-skin--glitter {
+  --osw-frame-w: 4px;
+  --osw-frame-paint:
+    linear-gradient(90deg, color-mix(in oklab, var(--osw-accent) 65%, #000), var(--osw-accent) 50%, color-mix(in oklab, var(--osw-accent) 65%, #000));
+  --osw-fill: radial-gradient(130% 160% at 30% 0%, #2d2d33, #121215 58%, #08080a);
+}
+.osw-skin--glitter > .osw-panel__frame::before,
+.osw-skin--glitter > .osw-panel__frame::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.osw-skin--glitter > .osw-panel__frame::before {
+  background:
+    radial-gradient(circle, #fff 0 .7px, transparent 1.3px) 0 0 / 9px 4px,
+    radial-gradient(circle, #c9ccd3 0 .8px, transparent 1.5px) 4px 2px / 13px 5px;
+}
+.osw-skin--glitter > .osw-panel__frame::after {
+  background: radial-gradient(circle, #fff 0 1px, transparent 1.8px) 2px 1px / 17px 6px;
+  animation: osw-glitter 1.4s steps(3) infinite;
+}
+@keyframes osw-glitter { 50% { opacity: .15; background-position: 10px 3px; } }
+/* glossy top half */
+.osw-skin--glitter > .osw-panel__fill::before {
+  content: ""; inset: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / .11), rgb(255 255 255 / 0) 42%);
+}
+@media (prefers-reduced-motion: reduce) { .osw-skin--glitter > .osw-panel__frame::after { animation: none; } }
 
 /* ==========================================================================
    5c. ICON SHAPES + POSITIONS  (v1.2)  —  set on the PANEL, style its .osw-icon

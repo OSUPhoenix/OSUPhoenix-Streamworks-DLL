@@ -171,6 +171,6 @@ namespace OSWTools.Theme
 
         /// <summary>StreamWorks logo URL used in OSW tool brand headers.</summary>
         public const string LogoUrl =
-            "https://i0.wp.com/osuphoenix.tv/wp-content/uploads/2025/11/StreamWorks-500-px.webp?resize=150%2C150&ssl=1";
+            "https://www.osuphoenix.com/images/StreamWorks.png?resize=150%2C150&ssl=1";
     }
 }

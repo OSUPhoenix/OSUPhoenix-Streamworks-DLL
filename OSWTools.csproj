@@ -92,16 +92,21 @@
     <Compile Include ="externals\**\*.cs" />
     <Compile Include="Panels\**\*.cs" />
 <Compile Include="Versioning\**\*.cs" />
+<Compile Include="Functions\**\*.cs" />
 <Compile Include="Scheduling\OmsCredentialBuilder.cs"
          Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
   <ItemGroup>
+  <EmbeddedResource Include="Versioning\OSW-FixReferences.ps1" />
     <EmbeddedResource Include="Theme\OSUPhoenix Logo.png" />
     <EmbeddedResource Include="Theme\StreamWorks 500 px.png" />
     <EmbeddedResource Include="Theme\Streamworks Notion Banner.png" />
-    <EmbeddedResource Include="Panels\osw-panels.css" />
-    <EmbeddedResource Include="Panels\osw-panels.js" />
+    <!-- [HEADER] fonts for Theme\OSWHeader.cs, with their licenses -->
+    <EmbeddedResource Include="Theme\Fonts\*.ttf" />
+    <EmbeddedResource Include="Theme\Fonts\*.txt" />
     <EmbeddedResource Include="Panels\osw-style-picker.html" />
+    <EmbeddedResource Include="Panels\osw-*.css" />
+    <EmbeddedResource Include="Panels\osw-*.js" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

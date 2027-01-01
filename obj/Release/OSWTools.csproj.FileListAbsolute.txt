@@ -1,0 +1,10 @@
+E:\GitHub\OSUPhoenix Streamworks\bin\Release\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Release\OSWTools.pdb
+E:\GitHub\OSUPhoenix Streamworks\bin\Release\Newtonsoft.Json.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Release\Streamer.bot.Common.dll
+E:\GitHub\OSUPhoenix Streamworks\bin\Release\Streamer.bot.Plugin.Interface.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Release\OSWTools.csproj.AssemblyReference.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Release\OSWTools.csproj.CoreCompileInputs.cache
+E:\GitHub\OSUPhoenix Streamworks\obj\Release\OSWTools.csproj.Up2Date
+E:\GitHub\OSUPhoenix Streamworks\obj\Release\OSWTools.dll
+E:\GitHub\OSUPhoenix Streamworks\obj\Release\OSWTools.pdb
